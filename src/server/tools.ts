@@ -1,0 +1,464 @@
+import { McpServer } from '@modelcontextprotocol/server';
+import * as z from 'zod/v4';
+import { UnknownAllergenError } from '../domain/allergens.js';
+import { UnsupportedCityError } from '../domain/cities.js';
+import type { UserProfile } from '../domain/types.js';
+import { AuthError } from '../services/auth.js';
+import {
+  type CartView,
+  type ChatConstraintsInput,
+  CommerceError,
+  type CommerceService,
+  type Order,
+} from '../services/commerce.js';
+
+export type RunUserOp = <T>(
+  userId: string,
+  op: (user: UserProfile, svc: CommerceService) => T,
+) => Promise<T>;
+
+const DietEnum = z.enum(['veg', 'jain', 'eggetarian', 'nonveg']);
+
+const ConstraintsSchema = z.object({
+  exclude_allergens: z.array(z.string()).optional(),
+  diet: DietEnum.optional(),
+  max_total: z.number().positive().optional(),
+  max_eta_mins: z.number().int().positive().optional(),
+});
+
+const CartItemOutSchema = z.object({
+  dish_id: z.string(),
+  name: z.string(),
+  quantity: z.number(),
+  price: z.number(),
+  line_total: z.number(),
+});
+
+const CartOutSchema = z.object({
+  restaurant_id: z.string().nullable(),
+  items: z.array(CartItemOutSchema),
+  total: z.number(),
+  eta_mins: z.number().nullable(),
+  constraints: z.object({
+    diet: DietEnum,
+    allergens: z.array(z.string()),
+    max_total: z.number().optional(),
+    max_eta_mins: z.number().optional(),
+  }),
+});
+
+const OrderOutSchema = z.object({
+  order_id: z.string(),
+  status: z.string(),
+  total: z.number(),
+  eta_mins: z.number(),
+});
+
+function mapConstraints(
+  raw?: z.infer<typeof ConstraintsSchema>,
+  topLevelDiet?: z.infer<typeof DietEnum>,
+): ChatConstraintsInput | undefined {
+  if (!raw && !topLevelDiet) return undefined;
+  return {
+    diet: raw?.diet ?? topLevelDiet,
+    allergens: raw?.exclude_allergens,
+    maxTotal: raw?.max_total,
+    maxEtaMinutes: raw?.max_eta_mins,
+  };
+}
+
+function formatCart(cart: CartView) {
+  return {
+    restaurant_id: cart.restaurant?.id ?? null,
+    items: cart.items.map((item) => ({
+      dish_id: item.dish.id,
+      name: item.dish.name,
+      quantity: item.quantity,
+      price: item.dish.price,
+      line_total: item.lineTotal,
+    })),
+    total: cart.totalAmount,
+    eta_mins: cart.etaMinutes,
+    constraints: {
+      diet: cart.constraints.diet,
+      allergens: [...cart.constraints.allergens],
+      ...(cart.constraints.maxTotal !== undefined
+        ? { max_total: cart.constraints.maxTotal }
+        : {}),
+      ...(cart.constraints.maxEtaMinutes !== undefined
+        ? { max_eta_mins: cart.constraints.maxEtaMinutes }
+        : {}),
+    },
+  };
+}
+
+function formatOrder(order: Order) {
+  return {
+    order_id: order.id,
+    status: order.status,
+    total: order.totalAmount,
+    eta_mins: order.etaMinutes,
+  };
+}
+
+function okResult<T extends Record<string, unknown>>(data: T) {
+  return {
+    content: [{ type: 'text' as const, text: JSON.stringify(data) }],
+    structuredContent: data,
+  };
+}
+
+function errorResult(err: unknown) {
+  let code = 'INTERNAL_ERROR';
+  let message = 'Unexpected error.';
+  if (err instanceof CommerceError) {
+    code = err.code;
+    message = err.message;
+  } else if (err instanceof UnknownAllergenError) {
+    code = 'UNKNOWN_ALLERGEN';
+    message = err.message;
+  } else if (err instanceof UnsupportedCityError) {
+    code = 'UNSUPPORTED_CITY';
+    message = err.message;
+  } else if (err instanceof AuthError) {
+    code = 'AUTH_ERROR';
+    message = err.message;
+  } else if (err instanceof Error) {
+    message = err.message;
+  }
+  return {
+    isError: true as const,
+    content: [{ type: 'text' as const, text: JSON.stringify({ code, message }) }],
+  };
+}
+
+export function registerTwiggyTools(
+  server: McpServer,
+  userId: string,
+  runForUser: RunUserOp,
+): void {
+  server.registerTool(
+    'search_restaurants',
+    {
+      description:
+        'Search open restaurants and safe matching dishes in your city with filters.',
+      inputSchema: z.object({
+        query: z.string().optional(),
+        cuisine: z.string().optional(),
+        diet: DietEnum.optional(),
+        max_price: z.number().positive().optional(),
+        min_rating: z.number().min(0).max(5).optional(),
+        max_eta_mins: z.number().int().positive().optional(),
+        max_spice_level: z.number().int().min(1).max(5).optional(),
+        min_spice_level: z.number().int().min(1).max(5).optional(),
+        open_only: z.boolean().optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+        constraints: ConstraintsSchema.optional(),
+      }),
+      outputSchema: z.object({
+        restaurants: z.array(
+          z.object({
+            restaurant_id: z.string(),
+            name: z.string(),
+            cuisine: z.string(),
+            rating: z.number(),
+            eta_mins: z.number(),
+            dishes: z.array(
+              z.object({
+                dish_id: z.string(),
+                name: z.string(),
+                price: z.number(),
+                veg_type: z.string(),
+                spice_level: z.number(),
+                allergens: z.array(z.string()),
+              }),
+            ),
+          }),
+        ),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        const results = await runForUser(userId, (user, svc) =>
+          svc.searchRestaurants(user, {
+            query: args.query,
+            cuisine: args.cuisine,
+            maxPrice: args.max_price,
+            minRating: args.min_rating,
+            maxEtaMinutes: args.max_eta_mins,
+            maxSpiceLevel: args.max_spice_level,
+            minSpiceLevel: args.min_spice_level,
+            openOnly: args.open_only,
+            limit: args.limit ?? 5,
+            constraints: mapConstraints(args.constraints, args.diet),
+          }),
+        );
+
+        return okResult({
+          restaurants: results.map((r) => ({
+            restaurant_id: r.restaurant.id,
+            name: r.restaurant.name,
+            cuisine: r.restaurant.cuisine,
+            rating: r.restaurant.rating,
+            eta_mins: r.etaMinutes,
+            dishes: r.matchingDishes.map((d) => ({
+              dish_id: d.id,
+              name: d.name,
+              price: d.price,
+              veg_type: d.veg_type,
+              spice_level: d.spice_level,
+              allergens: [...d.allergens],
+            })),
+          })),
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'get_menu',
+    {
+      description: 'Get a restaurant menu with per-dish safety annotations.',
+      inputSchema: z.object({
+        restaurant_id: z.string(),
+        query: z.string().optional(),
+        max_price: z.number().positive().optional(),
+        max_spice_level: z.number().int().min(1).max(5).optional(),
+        min_spice_level: z.number().int().min(1).max(5).optional(),
+        safe_only: z.boolean().optional(),
+        constraints: ConstraintsSchema.optional(),
+      }),
+      outputSchema: z.object({
+        restaurant_id: z.string(),
+        name: z.string(),
+        is_open: z.boolean(),
+        eta_mins: z.number(),
+        items: z.array(
+          z.object({
+            dish_id: z.string(),
+            name: z.string(),
+            price: z.number(),
+            is_safe_for_user: z.boolean(),
+            reason: z.string().optional(),
+          }),
+        ),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        const menu = await runForUser(userId, (user, svc) =>
+          svc.getMenu(user, {
+            restaurantId: args.restaurant_id,
+            query: args.query,
+            maxPrice: args.max_price,
+            maxSpiceLevel: args.max_spice_level,
+            minSpiceLevel: args.min_spice_level,
+            safeOnly: args.safe_only,
+            constraints: mapConstraints(args.constraints),
+          }),
+        );
+
+        return okResult({
+          restaurant_id: menu.restaurant.id,
+          name: menu.restaurant.name,
+          is_open: menu.restaurant.is_open,
+          eta_mins: menu.etaMinutes,
+          items: menu.dishes.map((entry) => ({
+            dish_id: entry.dish.id,
+            name: entry.dish.name,
+            price: entry.dish.price,
+            is_safe_for_user: entry.safe,
+            ...(entry.unsafeReason ? { reason: entry.unsafeReason } : {}),
+          })),
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'add_to_cart',
+    {
+      description:
+        'Add or update a dish in your cart (mode="set" with quantity=0 removes it).',
+      inputSchema: z.object({
+        dish_id: z.string(),
+        quantity: z.number().int().min(0).optional(),
+        mode: z.enum(['add', 'set']).optional(),
+        replace_cart: z.boolean().optional(),
+        constraints: ConstraintsSchema.optional(),
+      }),
+      outputSchema: CartOutSchema,
+    },
+    async (args) => {
+      try {
+        const cart = await runForUser(userId, (user, svc) =>
+          svc.addToCart(user, {
+            dishId: args.dish_id,
+            quantity: args.quantity,
+            mode: args.mode,
+            replaceCart: args.replace_cart,
+            constraints: mapConstraints(args.constraints),
+          }),
+        );
+        return okResult(formatCart(cart));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'view_cart',
+    {
+      description: 'View the current cart items, total, ETA, and constraints.',
+      inputSchema: z.object({
+        constraints: ConstraintsSchema.optional(),
+      }),
+      outputSchema: CartOutSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        const cart = await runForUser(userId, (user, svc) =>
+          svc.viewCart(user, mapConstraints(args.constraints)),
+        );
+        return okResult(formatCart(cart));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'preview_order',
+    {
+      description:
+        'Preview the current cart and generate a short-lived confirmation_id required by place_order.',
+      inputSchema: z.object({}),
+      outputSchema: z.object({
+        confirmation_id: z.string(),
+        expires_at: z.string(),
+        items: z.array(CartItemOutSchema),
+        total: z.number(),
+        eta_mins: z.number(),
+        address: z.string(),
+        requires: z.array(z.string()),
+        warnings: z.array(z.string()),
+      }),
+      annotations: { readOnlyHint: false },
+    },
+    async () => {
+      try {
+        const preview = await runForUser(userId, (user, svc) =>
+          svc.previewOrder(user),
+        );
+        const requires: string[] = [];
+        if (preview.requiresHighValueConfirmation) {
+          requires.push('high_value_confirmed');
+        }
+        if (preview.overBudget) {
+          requires.push('over_budget_confirmed');
+        }
+
+        return okResult({
+          confirmation_id: preview.confirmationId,
+          expires_at: preview.expiresAt,
+          items: preview.items.map((item) => ({
+            dish_id: item.dish.id,
+            name: item.dish.name,
+            quantity: item.quantity,
+            price: item.dish.price,
+            line_total: item.lineTotal,
+          })),
+          total: preview.totalAmount,
+          eta_mins: preview.etaMinutes,
+          address: preview.deliveryAddress,
+          requires,
+          warnings: [...preview.warnings],
+        });
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'place_order',
+    {
+      description:
+        'Place an order using a valid confirmation_id from preview_order.',
+      inputSchema: z.object({
+        confirmation_id: z.string(),
+        high_value_confirmed: z.boolean().optional(),
+        over_budget_confirmed: z.boolean().optional(),
+      }),
+      outputSchema: OrderOutSchema,
+      annotations: { destructiveHint: true },
+    },
+    async (args) => {
+      try {
+        const order = await runForUser(userId, (user, svc) =>
+          svc.placeOrder(user, {
+            confirmationId: args.confirmation_id,
+            highValueConfirmed: args.high_value_confirmed,
+            overBudgetConfirmed: args.over_budget_confirmed,
+          }),
+        );
+        return okResult(formatOrder(order));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'track_order',
+    {
+      description: 'Track an order status and ETA.',
+      inputSchema: z.object({
+        order_id: z.string(),
+      }),
+      outputSchema: OrderOutSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      try {
+        const order = await runForUser(userId, (user, svc) =>
+          svc.trackOrder(user, args.order_id),
+        );
+        return okResult(formatOrder(order));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+
+  server.registerTool(
+    'cancel_order',
+    {
+      description: 'Cancel an order if it has not yet started preparing.',
+      inputSchema: z.object({
+        order_id: z.string(),
+        reason: z.string().optional(),
+      }),
+      outputSchema: OrderOutSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async (args) => {
+      try {
+        const order = await runForUser(userId, (user, svc) =>
+          svc.cancelOrder(user, args.order_id, args.reason),
+        );
+        return okResult(formatOrder(order));
+      } catch (err) {
+        return errorResult(err);
+      }
+    },
+  );
+}

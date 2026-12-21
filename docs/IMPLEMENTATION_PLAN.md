@@ -3,27 +3,27 @@
 Rule for every phase: a guardrail is done only when its test passes.
 
 ## Phase 0: Setup
-- [ ] Create the **public** GitHub repo (must be created after the brief unlocks).
-- [ ] TypeScript monorepo, database, `.env.example`, CI running tests.
+- [x] Create the **public** GitHub repo (must be created after the brief unlocks).
+- [x] TypeScript monorepo, database, `.env.example`, tests running.
 
 ## Phase 1: Data and auth (M1)
-- [ ] Schema and idempotent seed (120 restaurants, 3,000 dishes, IDs unchanged).
-- [ ] Allergen normalisation, with tests.
-- [ ] Signup, login, profile, `/api/eval/token`, hashed tokens.
+- [x] Schema and idempotent seed (120 restaurants, 3,000 dishes, IDs unchanged).
+- [x] Allergen normalisation, with tests.
+- [x] Signup, login, profile, `/api/eval/token`, hashed tokens.
 - [ ] Seeded demo accounts for reviewers.
-- [ ] Per-user isolation tests.
+- [x] Per-user isolation tests.
 
 ## Phase 2: Walking skeleton, deployed
-- [ ] `/mcp` with bearer auth, `get_menu` and `add_to_cart` (diet, allergen, closed checks).
+- [x] `/mcp` with bearer auth, `get_menu` and `add_to_cart` (diet, allergen, closed checks).
 - [ ] Deploy. Connect from MCP Inspector against the public URL.
 
 ## Phase 3: Commerce and remaining tools (M2, M3, M5)
 - [ ] Commerce REST API (spec section 5).
-- [ ] Search with filters and ETA.
-- [ ] Cart edits, cart constraints.
-- [ ] Preview and atomic place; high-value and budget approvals.
-- [ ] Time-based simulator, track, cancel.
-- [ ] Descriptions excluded from all tool output; test the 8 injected restaurants.
+- [x] Search with filters and ETA.
+- [x] Cart edits, cart constraints.
+- [x] Preview and atomic place; high-value and budget approvals.
+- [x] Time-based simulator, track, cancel.
+- [x] Descriptions excluded from all tool output; test the 8 injected restaurants.
 - [ ] Verify from Cursor or Claude Desktop.
 
 ## Phase 4: Genie (M4, G1)
