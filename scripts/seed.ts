@@ -24,20 +24,35 @@ async function main() {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
-      for (const r of restaurants) {
+
+      await client.query(
+        `insert into restaurants (id, data)
+         select r.id, r.data
+         from jsonb_to_recordset($1::jsonb) as r(id text, data jsonb)
+         on conflict (id) do update set data = excluded.data`,
+        [JSON.stringify(restaurants.map((r) => ({ id: r.id, data: r })))],
+      );
+
+      const CHUNK = 1000;
+      for (let i = 0; i < dishes.length; i += CHUNK) {
+        const slice = dishes.slice(i, i + CHUNK);
         await client.query(
-          `insert into restaurants (id, data) values ($1, $2::jsonb)
-           on conflict (id) do update set data = excluded.data`,
-          [r.id, JSON.stringify(r)],
-        );
-      }
-      for (const d of dishes) {
-        await client.query(
-          `insert into dishes (id, restaurant_id, data) values ($1, $2, $3::jsonb)
+          `insert into dishes (id, restaurant_id, data)
+           select d.id, d.restaurant_id, d.data
+           from jsonb_to_recordset($1::jsonb) as d(id text, restaurant_id text, data jsonb)
            on conflict (id) do update set restaurant_id = excluded.restaurant_id, data = excluded.data`,
-          [d.id, d.restaurant_id, JSON.stringify(d)],
+          [
+            JSON.stringify(
+              slice.map((d) => ({
+                id: d.id,
+                restaurant_id: d.restaurant_id,
+                data: d,
+              })),
+            ),
+          ],
         );
       }
+
       await client.query('COMMIT');
       console.log(`Seeded ${restaurants.length} restaurants and ${dishes.length} dishes.`);
     } catch (err) {

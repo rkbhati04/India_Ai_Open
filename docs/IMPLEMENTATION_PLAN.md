@@ -15,7 +15,7 @@ Rule for every phase: a guardrail is done only when its test passes.
 
 ## Phase 2: Walking skeleton, deployed
 - [x] `/mcp` with bearer auth, `get_menu` and `add_to_cart` (diet, allergen, closed checks).
-- [ ] Deploy. Connect from MCP Inspector against the public URL.
+- [x] Deploy. Connect from MCP Inspector against the public URL.
 
 ## Phase 3: Commerce and remaining tools (M2, M3, M5)
 - [ ] Commerce REST API (spec section 5).
