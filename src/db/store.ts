@@ -1,0 +1,101 @@
+import type { UserProfile } from '../domain/types.js';
+import { AuthError } from '../services/auth.js';
+import type {
+  CommerceService,
+  SerializedCart,
+  SerializedConfirmation,
+  SerializedOrder,
+} from '../services/commerce.js';
+import type { PoolLike } from './pool.js';
+
+/**
+ * Runs `op` for `userId` inside a PostgreSQL transaction with a `FOR UPDATE` row lock
+ * on `users`. Hydrates CommerceService, executes `op` synchronously (no await in between),
+ * exports and persists updated state, and evicts memory before releasing the lock.
+ */
+export async function withUser<T>(
+  pool: PoolLike,
+  commerce: CommerceService,
+  userId: string,
+  op: (user: UserProfile, svc: CommerceService) => T,
+): Promise<T> {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const userRes = await client.query<{ profile: UserProfile }>(
+      'select profile from users where id = $1 for update',
+      [userId],
+    );
+    const user = userRes.rows[0]?.profile;
+    if (!user) {
+      throw new AuthError('User not found.', 404);
+    }
+
+    const cartRes = await client.query<{ data: SerializedCart }>(
+      'select data from carts where user_id = $1',
+      [userId],
+    );
+    const confRes = await client.query<{ data: SerializedConfirmation }>(
+      'select data from order_confirmations where user_id = $1',
+      [userId],
+    );
+    const orderRes = await client.query<{ data: SerializedOrder }>(
+      'select data from orders where user_id = $1',
+      [userId],
+    );
+
+    let result: T;
+    let nextState;
+    try {
+      // Synchronous critical section: no `await` between hydrate and evict
+      commerce.hydrate(userId, {
+        cart: cartRes.rows[0]?.data ?? null,
+        confirmations: confRes.rows.map((r) => r.data),
+        orders: orderRes.rows.map((r) => r.data),
+      });
+      result = op(user, commerce);
+      nextState = commerce.exportState(userId);
+    } finally {
+      commerce.evict(userId);
+    }
+
+    if (nextState.cart) {
+      await client.query(
+        `insert into carts (user_id, data) values ($1, $2::jsonb)
+         on conflict (user_id) do update set data = excluded.data`,
+        [userId, JSON.stringify(nextState.cart)],
+      );
+    } else {
+      await client.query('delete from carts where user_id = $1', [userId]);
+    }
+
+    for (const conf of nextState.confirmations) {
+      await client.query(
+        `insert into order_confirmations (id, user_id, data) values ($1, $2, $3::jsonb)
+         on conflict (id) do update set data = excluded.data`,
+        [conf.id, userId, JSON.stringify(conf)],
+      );
+    }
+
+    for (const order of nextState.orders) {
+      await client.query(
+        `insert into orders (id, user_id, data) values ($1, $2, $3::jsonb)
+         on conflict (id) do update set data = excluded.data`,
+        [order.id, userId, JSON.stringify(order)],
+      );
+    }
+
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      // Ignore rollback errors if connection already closed
+    }
+    throw err;
+  } finally {
+    client.release();
+  }
+}

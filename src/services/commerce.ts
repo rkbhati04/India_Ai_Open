@@ -238,6 +238,21 @@ function hashCart(
     .digest('hex');
 }
 
+export interface SerializedCart {
+  readonly restaurantId: string | null;
+  readonly items: Record<string, number>;
+  readonly constraints: Partial<CartConstraints>;
+}
+
+export type SerializedConfirmation = InternalConfirmation;
+export type SerializedOrder = InternalOrder;
+
+export interface UserCommerceState {
+  readonly cart: SerializedCart | null;
+  readonly confirmations: readonly SerializedConfirmation[];
+  readonly orders: readonly SerializedOrder[];
+}
+
 export interface CommerceOptions {
   readonly confirmationTtlMs?: number;
   readonly stepMs?: number;
@@ -261,6 +276,73 @@ export class CommerceService {
       options.stepMs ??
       (Number.isFinite(envStep) && envStep > 0 ? envStep : 60_000);
     this.now = options.now ?? (() => Date.now());
+  }
+
+  /**
+   * Loads a single user's persisted state into memory before a synchronous operation.
+   */
+  hydrate(userId: string, state: UserCommerceState): void {
+    this.evict(userId);
+    if (state.cart) {
+      this.carts.set(userId, {
+        restaurantId: state.cart.restaurantId,
+        items: new Map(Object.entries(state.cart.items)),
+        constraints: { ...state.cart.constraints },
+      });
+    }
+    for (const conf of state.confirmations) {
+      this.confirmations.set(conf.id, { ...conf });
+    }
+    for (const order of state.orders) {
+      this.orders.set(order.id, { ...order, items: [...order.items] });
+    }
+  }
+
+  /**
+   * Exports a single user's in-memory state as plain JSON-serializable objects.
+   */
+  exportState(userId: string): UserCommerceState {
+    const cart = this.carts.get(userId);
+    const serializedCart: SerializedCart | null = cart
+      ? {
+          restaurantId: cart.restaurantId,
+          items: Object.fromEntries(cart.items.entries()),
+          constraints: { ...cart.constraints },
+        }
+      : null;
+
+    const confirmations: SerializedConfirmation[] = [];
+    for (const conf of this.confirmations.values()) {
+      if (conf.userId === userId) {
+        confirmations.push({ ...conf });
+      }
+    }
+
+    const orders: SerializedOrder[] = [];
+    for (const order of this.orders.values()) {
+      if (order.userId === userId) {
+        orders.push({ ...order, items: [...order.items] });
+      }
+    }
+
+    return { cart: serializedCart, confirmations, orders };
+  }
+
+  /**
+   * Evicts a single user's state from memory after persistence completes.
+   */
+  evict(userId: string): void {
+    this.carts.delete(userId);
+    for (const [id, conf] of this.confirmations.entries()) {
+      if (conf.userId === userId) {
+        this.confirmations.delete(id);
+      }
+    }
+    for (const [id, order] of this.orders.entries()) {
+      if (order.userId === userId) {
+        this.orders.delete(id);
+      }
+    }
   }
 
   searchRestaurants(
