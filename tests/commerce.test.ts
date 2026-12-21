@@ -9,7 +9,7 @@ describe('CommerceService', () => {
   function setup(nowFn = () => Date.now()) {
     const auth = new AuthService();
     const commerce = new CommerceService(catalog, {
-      simulatorStepMs: 0,
+      stepMs: 60_000,
       now: nowFn,
     });
     const { user: vegUser } = auth.createEvalUser({
@@ -168,8 +168,9 @@ describe('CommerceService', () => {
     ).toThrow(/already been used/i);
   });
 
-  it('tracks lifecycle transitions, enforces cancellation rules, and isolates users', () => {
-    const { commerce, vegUser, otherUser } = setup();
+  it('tracks lifecycle transitions from elapsed time, enforces cancellation rules, and isolates users', () => {
+    let fakeNow = 1_000_000;
+    const { commerce, vegUser, otherUser } = setup(() => fakeNow);
     const dish = catalog.dishes.find((d) => {
       const r = catalog.restaurantById.get(d.restaurant_id)!;
       return r.is_open && d.veg_type === 'veg' && !d.allergens.includes('peanut');
@@ -180,24 +181,30 @@ describe('CommerceService', () => {
     const order = commerce.placeOrder(vegUser, {
       confirmationId: preview.confirmationId,
     });
+    expect(order.status).toBe('PLACED');
 
     // Other user cannot track or cancel
     expect(() => commerce.trackOrder(otherUser, order.id)).toThrow(CommerceError);
     expect(() => commerce.cancelOrder(otherUser, order.id)).toThrow(CommerceError);
 
-    // Advance PLACED -> ACCEPTED -> PREPARING
-    expect(commerce.advanceOrder(order.id)?.status).toBe('ACCEPTED');
-    expect(commerce.advanceOrder(order.id)?.status).toBe('PREPARING');
+    // Advance elapsed time: +60s -> ACCEPTED, +120s -> PREPARING
+    fakeNow += 60_000;
+    expect(commerce.trackOrder(vegUser, order.id).status).toBe('ACCEPTED');
+    fakeNow += 60_000;
+    expect(commerce.trackOrder(vegUser, order.id).status).toBe('PREPARING');
 
     // Cannot cancel once PREPARING
     expect(() => commerce.cancelOrder(vegUser, order.id)).toThrow(
       /cannot be cancelled/i,
     );
 
-    // Advance to DELIVERED
-    expect(commerce.advanceOrder(order.id)?.status).toBe('OUT_FOR_DELIVERY');
-    expect(commerce.advanceOrder(order.id)?.status).toBe('DELIVERED');
-    expect(commerce.trackOrder(vegUser, order.id).history).toHaveLength(5);
+    // Advance to OUT_FOR_DELIVERY and DELIVERED
+    fakeNow += 60_000;
+    expect(commerce.trackOrder(vegUser, order.id).status).toBe('OUT_FOR_DELIVERY');
+    fakeNow += 60_000;
+    const delivered = commerce.trackOrder(vegUser, order.id);
+    expect(delivered.status).toBe('DELIVERED');
+    expect(delivered.history).toHaveLength(5);
   });
 
   it('REVIEW #1: requires overBudgetConfirmed when order exceeds user budget', () => {
@@ -330,5 +337,31 @@ describe('CommerceService', () => {
       confirmationId: freshPreview.confirmationId,
     });
     expect(order.deliveryAddress).toBe('New Indiranagar Address');
+  });
+
+  it('PHASE3 Task 0: chat maxTotal cannot raise profile defaultBudget', () => {
+    const { auth, commerce } = setup();
+    const { user } = auth.createEvalUser({
+      diet: 'nonveg',
+      allergens: [],
+      city: 'Bengaluru',
+      budget: 100,
+    });
+    const dish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && r.city === 'Bengaluru' && d.price > 100 && d.price <= 2000;
+    })!;
+
+    commerce.addToCart(user, {
+      dishId: dish.id,
+      quantity: 1,
+      maxTotal: 100_000,
+    });
+
+    const preview = commerce.previewOrder(user);
+    expect(preview.overBudget).toBe(true);
+    expect(() =>
+      commerce.placeOrder(user, { confirmationId: preview.confirmationId }),
+    ).toThrow(/budget/i);
   });
 });

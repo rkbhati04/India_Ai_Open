@@ -184,11 +184,18 @@ interface InternalConfirmation {
   used: boolean;
 }
 
-interface InternalOrder extends Omit<Order, 'status' | 'history' | 'updatedAt' | 'cancelReason'> {
-  status: OrderStatus;
-  history: OrderStatusEvent[];
+interface InternalOrder {
+  readonly id: string;
+  readonly userId: string;
+  readonly restaurant: PublicRestaurant;
+  readonly items: readonly CartItem[];
+  readonly totalAmount: number;
+  readonly etaMinutes: number;
+  readonly deliveryAddress: string;
+  readonly deliveryCoords: Coordinates;
+  readonly createdAt: string;
+  cancelledAt?: string;
   cancelReason?: string;
-  updatedAt: string;
 }
 
 const DIET_STRICTNESS: Record<Diet, number> = {
@@ -233,9 +240,8 @@ function hashCart(
 
 export interface CommerceOptions {
   readonly confirmationTtlMs?: number;
-  readonly simulatorStepMs?: number; // 0 disables auto-timer (tests can call advanceOrder)
+  readonly stepMs?: number;
   readonly now?: () => number;
-  readonly onOrderUpdate?: (order: Order) => void;
 }
 
 export class CommerceService {
@@ -243,28 +249,18 @@ export class CommerceService {
   private readonly carts = new Map<string, InternalCart>();
   private readonly confirmations = new Map<string, InternalConfirmation>();
   private readonly orders = new Map<string, InternalOrder>();
-  private readonly timers = new Set<ReturnType<typeof setTimeout>>();
   private readonly confirmationTtlMs: number;
-  private readonly simulatorStepMs: number;
+  private readonly stepMs: number;
   private readonly now: () => number;
-  private readonly onOrderUpdate?: (order: Order) => void;
 
   constructor(catalog: Catalog, options: CommerceOptions = {}) {
     this.catalog = catalog;
     this.confirmationTtlMs = options.confirmationTtlMs ?? 5 * 60 * 1000;
-    this.simulatorStepMs = options.simulatorStepMs ?? 5000;
+    const envStep = Number(process.env.ORDER_STEP_MS);
+    this.stepMs =
+      options.stepMs ??
+      (Number.isFinite(envStep) && envStep > 0 ? envStep : 60_000);
     this.now = options.now ?? (() => Date.now());
-    this.onOrderUpdate = options.onOrderUpdate;
-  }
-
-  /**
-   * Stops all pending simulator timers (call on server shutdown or test teardown).
-   */
-  dispose(): void {
-    for (const timer of this.timers) {
-      clearTimeout(timer);
-    }
-    this.timers.clear();
   }
 
   searchRestaurants(
@@ -629,7 +625,10 @@ export class CommerceService {
     const deliveryAddress = user.address;
     const deliveryCoords = resolveCoordinates(user.city, user.lat, user.lng);
     const requiresHighValueConfirmation = totalAmount > 2000;
-    const budgetLimit = constraints.maxTotal ?? user.defaultBudget;
+    const budgetLimit = Math.min(
+      constraints.maxTotal ?? Infinity,
+      user.defaultBudget,
+    );
     const overBudget = totalAmount > budgetLimit;
 
     const warnings: string[] = [];
@@ -773,10 +772,7 @@ export class CommerceService {
       etaMinutes: conf.etaMinutes,
       deliveryAddress: conf.deliveryAddress,
       deliveryCoords: conf.deliveryCoords,
-      status: 'PLACED',
-      history: [{ status: 'PLACED', at: timestamp }],
       createdAt: timestamp,
-      updatedAt: timestamp,
     };
 
     this.orders.set(order.id, order);
@@ -786,7 +782,6 @@ export class CommerceService {
     cart.items.clear();
     cart.constraints = {};
 
-    this.scheduleNextTransition(order.id);
     return this.snapshotOrder(order);
   }
 
@@ -821,62 +816,18 @@ export class CommerceService {
         404,
       );
     }
-    if (!CANCELLABLE_STATUSES.has(order.status)) {
+    const current = this.snapshotOrder(order);
+    if (!CANCELLABLE_STATUSES.has(current.status)) {
       throw new CommerceError(
         'ORDER_NOT_CANCELLABLE',
-        `Order "${orderId}" is already ${order.status} and cannot be cancelled.`,
+        `Order "${orderId}" is already ${current.status} and cannot be cancelled.`,
         400,
       );
     }
 
-    const timestamp = new Date(this.now()).toISOString();
-    order.status = 'CANCELLED';
+    order.cancelledAt = new Date(this.now()).toISOString();
     order.cancelReason = reason;
-    order.updatedAt = timestamp;
-    order.history.push({ status: 'CANCELLED', at: timestamp });
-
-    const snap = this.snapshotOrder(order);
-    this.onOrderUpdate?.(snap);
-    return snap;
-  }
-
-  /**
-   * Advances an order one step along PLACED -> ACCEPTED -> PREPARING -> OUT_FOR_DELIVERY -> DELIVERED.
-   * Used both by the background simulator and deterministic tests.
-   */
-  advanceOrder(orderId: string): Order | null {
-    const order = this.orders.get(orderId);
-    if (!order || order.status === 'CANCELLED' || order.status === 'DELIVERED') {
-      return null;
-    }
-
-    const idx = LIFECYCLE_ORDER.indexOf(order.status);
-    if (idx === -1 || idx >= LIFECYCLE_ORDER.length - 1) {
-      return null;
-    }
-
-    const nextStatus = LIFECYCLE_ORDER[idx + 1]!;
-    const timestamp = new Date(this.now()).toISOString();
-    order.status = nextStatus;
-    order.updatedAt = timestamp;
-    order.history.push({ status: nextStatus, at: timestamp });
-
-    const snap = this.snapshotOrder(order);
-    this.onOrderUpdate?.(snap);
-    if (nextStatus !== 'DELIVERED') {
-      this.scheduleNextTransition(orderId);
-    }
-    return snap;
-  }
-
-  private scheduleNextTransition(orderId: string): void {
-    if (this.simulatorStepMs <= 0) return;
-    const timer = setTimeout(() => {
-      this.timers.delete(timer);
-      this.advanceOrder(orderId);
-    }, this.simulatorStepMs);
-    timer.unref?.();
-    this.timers.add(timer);
+    return this.snapshotOrder(order);
   }
 
   private getOrCreateCart(userId: string): InternalCart {
@@ -1003,10 +954,54 @@ export class CommerceService {
   }
 
   private snapshotOrder(order: InternalOrder): Order {
+    const createdAtMs = Date.parse(order.createdAt);
+    const refMs = order.cancelledAt ? Date.parse(order.cancelledAt) : this.now();
+    const elapsedSteps = Math.min(
+      Math.floor(Math.max(0, refMs - createdAtMs) / this.stepMs),
+      LIFECYCLE_ORDER.length - 1,
+    );
+
+    const history: OrderStatusEvent[] = [];
+    for (let i = 0; i <= elapsedSteps; i++) {
+      history.push({
+        status: LIFECYCLE_ORDER[i]!,
+        at: new Date(createdAtMs + i * this.stepMs).toISOString(),
+      });
+    }
+
+    if (order.cancelledAt) {
+      history.push({ status: 'CANCELLED', at: order.cancelledAt });
+      return {
+        id: order.id,
+        userId: order.userId,
+        restaurant: order.restaurant,
+        items: [...order.items],
+        totalAmount: order.totalAmount,
+        etaMinutes: order.etaMinutes,
+        deliveryAddress: order.deliveryAddress,
+        deliveryCoords: order.deliveryCoords,
+        status: 'CANCELLED',
+        history,
+        cancelReason: order.cancelReason,
+        createdAt: order.createdAt,
+        updatedAt: order.cancelledAt,
+      };
+    }
+
+    const status = LIFECYCLE_ORDER[elapsedSteps]!;
     return {
-      ...order,
+      id: order.id,
+      userId: order.userId,
+      restaurant: order.restaurant,
       items: [...order.items],
-      history: [...order.history],
+      totalAmount: order.totalAmount,
+      etaMinutes: order.etaMinutes,
+      deliveryAddress: order.deliveryAddress,
+      deliveryCoords: order.deliveryCoords,
+      status,
+      history,
+      createdAt: order.createdAt,
+      updatedAt: history[history.length - 1]!.at,
     };
   }
 }
