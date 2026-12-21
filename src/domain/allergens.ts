@@ -12,40 +12,40 @@ export type Allergen = (typeof CANONICAL_ALLERGENS)[number];
 
 const CANONICAL_SET = new Set<string>(CANONICAL_ALLERGENS);
 
-const ALLERGEN_ALIASES: Record<string, Allergen> = {
+const ALLERGEN_ALIASES = new Map<string, readonly Allergen[]>([
   // peanut
-  peanuts: 'peanut',
-  groundnut: 'peanut',
-  groundnuts: 'peanut',
+  ['peanuts', ['peanut']],
+  ['groundnut', ['peanut']],
+  ['groundnuts', ['peanut']],
 
-  // tree_nut
-  tree_nuts: 'tree_nut',
-  treenut: 'tree_nut',
-  treenuts: 'tree_nut',
-  nuts: 'tree_nut',
+  // tree_nut (+ "nuts" expands to both tree_nut and peanut)
+  ['tree_nuts', ['tree_nut']],
+  ['treenut', ['tree_nut']],
+  ['treenuts', ['tree_nut']],
+  ['nuts', ['tree_nut', 'peanut']],
 
   // dairy
-  milk: 'dairy',
-  lactose: 'dairy',
+  ['milk', ['dairy']],
+  ['lactose', ['dairy']],
 
   // egg
-  eggs: 'egg',
+  ['eggs', ['egg']],
 
   // gluten
-  wheat: 'gluten',
+  ['wheat', ['gluten']],
 
   // soy
-  soya: 'soy',
-  soybean: 'soy',
-  soybeans: 'soy',
+  ['soya', ['soy']],
+  ['soybean', ['soy']],
+  ['soybeans', ['soy']],
 
   // shellfish
-  crustacean: 'shellfish',
-  crustaceans: 'shellfish',
-  prawn: 'shellfish',
-  prawns: 'shellfish',
-  shrimp: 'shellfish',
-};
+  ['crustacean', ['shellfish']],
+  ['crustaceans', ['shellfish']],
+  ['prawn', ['shellfish']],
+  ['prawns', ['shellfish']],
+  ['shrimp', ['shellfish']],
+]);
 
 export class UnknownAllergenError extends Error {
   readonly rawInput: string;
@@ -60,18 +60,18 @@ export class UnknownAllergenError extends Error {
 }
 
 /**
- * Normalizes an allergen string (case-insensitive, plural/alias aware) to one of
- * the 7 canonical dataset allergens. Throws UnknownAllergenError if unrecognized.
+ * Expands an allergen string (case-insensitive, plural/alias aware) into one or more
+ * canonical dataset allergens. Throws UnknownAllergenError if unrecognized.
  */
-export function normalizeAllergen(input: string): Allergen {
+export function expandAllergen(input: string): readonly Allergen[] {
   const key = input.trim().toLowerCase().replace(/[\s-]+/g, '_');
   if (!key) {
     throw new UnknownAllergenError(input);
   }
   if (CANONICAL_SET.has(key)) {
-    return key as Allergen;
+    return [key as Allergen];
   }
-  const alias = ALLERGEN_ALIASES[key];
+  const alias = ALLERGEN_ALIASES.get(key);
   if (alias) {
     return alias;
   }
@@ -79,12 +79,26 @@ export function normalizeAllergen(input: string): Allergen {
 }
 
 /**
- * Normalizes and deduplicates a list of allergen strings.
+ * Normalizes a single unambiguous allergen string to a canonical dataset allergen.
+ * Throws UnknownAllergenError if unrecognized or ambiguous (e.g. "nuts").
+ */
+export function normalizeAllergen(input: string): Allergen {
+  const expanded = expandAllergen(input);
+  if (expanded.length !== 1) {
+    throw new UnknownAllergenError(input);
+  }
+  return expanded[0]!;
+}
+
+/**
+ * Normalizes, expands, and deduplicates a list of allergen strings.
  */
 export function normalizeAllergens(inputs: readonly string[]): Allergen[] {
   const result = new Set<Allergen>();
   for (const item of inputs) {
-    result.add(normalizeAllergen(item));
+    for (const canonical of expandAllergen(item)) {
+      result.add(canonical);
+    }
   }
   return [...result];
 }

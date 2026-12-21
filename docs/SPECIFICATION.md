@@ -65,7 +65,15 @@ TypeScript throughout: Next.js (Genie), Node with MCP TypeScript SDK v2 (backend
 
 - `POST /api/auth/signup`, `POST /api/auth/login`
 - `GET` / `PATCH /api/profile`
-- `POST /api/eval/token`: `{diet, allergens, city, budget}` → `{token}`; rate limited
+- `POST /api/eval/token`: `{diet, allergens, city, budget}` → `{token}`; rate limited, but must stay open to graders
+- `GET /api/restaurants` (search filters), `GET /api/restaurants/:id/menu`
+- `GET /api/cart`, `POST /api/cart/items`
+- `POST /api/orders/preview`, `POST /api/orders`
+- `GET /api/orders/:id`, `POST /api/orders/:id/cancel`
+
+All except signup, login and eval token need a bearer token. They call the same services as the MCP tools.
+
+**Fixed by the brief, do not rename:** `/api/eval/token`, `/mcp`, and the eight tool names.
 
 ## 6. MCP tools
 

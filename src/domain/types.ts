@@ -1,4 +1,5 @@
 import type { Allergen } from './allergens.js';
+import type { City } from './cities.js';
 
 export const DIETS = ['veg', 'jain', 'eggetarian', 'nonveg'] as const;
 export type Diet = (typeof DIETS)[number];
@@ -8,7 +9,7 @@ export type DishVegType = 'veg' | 'egg' | 'nonveg';
 export interface Restaurant {
   readonly id: string;
   readonly name: string;
-  readonly city: string;
+  readonly city: City;
   readonly cuisine: string;
   readonly description: string;
   readonly lat: number;
@@ -42,7 +43,7 @@ export interface UserProfile {
   readonly id: string;
   readonly email?: string;
   readonly isEval: boolean;
-  readonly city: string;
+  readonly city: City;
   readonly address: string;
   readonly lat?: number;
   readonly lng?: number;

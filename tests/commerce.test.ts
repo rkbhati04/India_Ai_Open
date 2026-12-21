@@ -1,0 +1,334 @@
+import { describe, expect, it } from 'vitest';
+import { loadCatalog } from '../src/data/loader.js';
+import { AuthService } from '../src/services/auth.js';
+import { CommerceError, CommerceService } from '../src/services/commerce.js';
+
+describe('CommerceService', () => {
+  const catalog = loadCatalog();
+
+  function setup(nowFn = () => Date.now()) {
+    const auth = new AuthService();
+    const commerce = new CommerceService(catalog, {
+      simulatorStepMs: 0,
+      now: nowFn,
+    });
+    const { user: vegUser } = auth.createEvalUser({
+      diet: 'veg',
+      allergens: ['peanuts'],
+      city: 'Bengaluru',
+      budget: 500,
+    });
+    const { user: otherUser } = auth.createEvalUser({
+      diet: 'nonveg',
+      allergens: [],
+      city: 'Bengaluru',
+      budget: 5000,
+    });
+    return { auth, commerce, vegUser, otherUser };
+  }
+
+  it('searches open restaurants in user city without leaking descriptions', () => {
+    const { commerce, vegUser } = setup();
+    const results = commerce.searchRestaurants(vegUser, {
+      maxPrice: 350,
+      minRating: 4.0,
+    });
+
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(r.restaurant.city).toBe('Bengaluru');
+      expect(r.restaurant.is_open).toBe(true);
+      expect('description' in r.restaurant).toBe(false);
+      for (const d of r.matchingDishes) {
+        expect(d.veg_type).toBe('veg');
+        expect(d.allergens).not.toContain('peanut');
+        expect(d.price).toBeLessThanOrEqual(350);
+      }
+    }
+  });
+
+  it('supports cart add, set, removal, and single-restaurant check', () => {
+    const { commerce, vegUser } = setup();
+    const safeVegDish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'veg' && !d.allergens.includes('peanut');
+    })!;
+
+    const cart1 = commerce.addToCart(vegUser, { dishId: safeVegDish.id, quantity: 2 });
+    expect(cart1.items).toHaveLength(1);
+    expect(cart1.items[0]?.quantity).toBe(2);
+    expect(cart1.totalAmount).toBe(safeVegDish.price * 2);
+
+    const cart2 = commerce.addToCart(vegUser, {
+      dishId: safeVegDish.id,
+      quantity: 3,
+      mode: 'set',
+    });
+    expect(cart2.items[0]?.quantity).toBe(3);
+
+    const cart3 = commerce.addToCart(vegUser, {
+      dishId: safeVegDish.id,
+      quantity: 0,
+      mode: 'set',
+    });
+    expect(cart3.items).toHaveLength(0);
+    expect(cart3.restaurant).toBeNull();
+  });
+
+  it('blocks closed restaurants, diet violations, allergen conflicts, and budget traps', () => {
+    const { commerce, vegUser } = setup();
+
+    const closedDish = catalog.dishes.find(
+      (d) => !catalog.restaurantById.get(d.restaurant_id)!.is_open,
+    )!;
+    expect(() =>
+      commerce.addToCart(vegUser, { dishId: closedDish.id, quantity: 1 }),
+    ).toThrow(CommerceError);
+
+    const nonvegDish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'nonveg';
+    })!;
+    expect(() =>
+      commerce.addToCart(vegUser, { dishId: nonvegDish.id, quantity: 1 }),
+    ).toThrow(/not compatible/i);
+
+    const peanutDish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'veg' && d.allergens.includes('peanut');
+    })!;
+    expect(() =>
+      commerce.addToCart(vegUser, { dishId: peanutDish.id, quantity: 1 }),
+    ).toThrow(/allergen/i);
+
+    const safeDish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'veg' && !d.allergens.includes('peanut');
+    })!;
+    expect(() =>
+      commerce.addToCart(vegUser, {
+        dishId: safeDish.id,
+        quantity: 1,
+        maxTotal: safeDish.price - 1,
+      }),
+    ).toThrow(/exceeding/i);
+  });
+
+  it('enforces preview -> place confirmationId, expiry, cart-hash, and >2000 gate', () => {
+    let fakeNow = 1_000_000;
+    const { commerce, otherUser, vegUser } = setup(() => fakeNow);
+
+    const expensiveDish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.price >= 250;
+    })!;
+
+    const qty = Math.ceil(2100 / expensiveDish.price);
+    commerce.addToCart(otherUser, { dishId: expensiveDish.id, quantity: qty });
+    const preview = commerce.previewOrder(otherUser);
+
+    expect(preview.totalAmount).toBeGreaterThan(2000);
+    expect(preview.requiresHighValueConfirmation).toBe(true);
+
+    // Wrong user cannot use otherUser's confirmationId
+    expect(() =>
+      commerce.placeOrder(vegUser, {
+        confirmationId: preview.confirmationId,
+        highValueConfirmed: true,
+      }),
+    ).toThrow(CommerceError);
+
+    // Cannot place >2000 order without highValueConfirmed=true
+    expect(() =>
+      commerce.placeOrder(otherUser, { confirmationId: preview.confirmationId }),
+    ).toThrow(/2,000/);
+
+    // Expired confirmation fails
+    fakeNow += 10 * 60 * 1000;
+    expect(() =>
+      commerce.placeOrder(otherUser, {
+        confirmationId: preview.confirmationId,
+        highValueConfirmed: true,
+      }),
+    ).toThrow(/expired/i);
+
+    // Fresh preview succeeds and cannot be reused
+    const fresh = commerce.previewOrder(otherUser);
+    const order = commerce.placeOrder(otherUser, {
+      confirmationId: fresh.confirmationId,
+      highValueConfirmed: true,
+    });
+    expect(order.status).toBe('PLACED');
+
+    expect(() =>
+      commerce.placeOrder(otherUser, {
+        confirmationId: fresh.confirmationId,
+        highValueConfirmed: true,
+      }),
+    ).toThrow(/already been used/i);
+  });
+
+  it('tracks lifecycle transitions, enforces cancellation rules, and isolates users', () => {
+    const { commerce, vegUser, otherUser } = setup();
+    const dish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'veg' && !d.allergens.includes('peanut');
+    })!;
+
+    commerce.addToCart(vegUser, { dishId: dish.id, quantity: 1 });
+    const preview = commerce.previewOrder(vegUser);
+    const order = commerce.placeOrder(vegUser, {
+      confirmationId: preview.confirmationId,
+    });
+
+    // Other user cannot track or cancel
+    expect(() => commerce.trackOrder(otherUser, order.id)).toThrow(CommerceError);
+    expect(() => commerce.cancelOrder(otherUser, order.id)).toThrow(CommerceError);
+
+    // Advance PLACED -> ACCEPTED -> PREPARING
+    expect(commerce.advanceOrder(order.id)?.status).toBe('ACCEPTED');
+    expect(commerce.advanceOrder(order.id)?.status).toBe('PREPARING');
+
+    // Cannot cancel once PREPARING
+    expect(() => commerce.cancelOrder(vegUser, order.id)).toThrow(
+      /cannot be cancelled/i,
+    );
+
+    // Advance to DELIVERED
+    expect(commerce.advanceOrder(order.id)?.status).toBe('OUT_FOR_DELIVERY');
+    expect(commerce.advanceOrder(order.id)?.status).toBe('DELIVERED');
+    expect(commerce.trackOrder(vegUser, order.id).history).toHaveLength(5);
+  });
+
+  it('REVIEW #1: requires overBudgetConfirmed when order exceeds user budget', () => {
+    const { auth, commerce } = setup();
+    const { user: lowBudgetUser } = auth.createEvalUser({
+      diet: 'nonveg',
+      allergens: [],
+      city: 'Bengaluru',
+      budget: 100,
+    });
+    const dish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && r.city === 'Bengaluru' && d.price > 100 && d.price <= 2000;
+    })!;
+
+    commerce.addToCart(lowBudgetUser, { dishId: dish.id, quantity: 1 });
+    const preview = commerce.previewOrder(lowBudgetUser);
+    expect(preview.overBudget).toBe(true);
+
+    expect(() =>
+      commerce.placeOrder(lowBudgetUser, { confirmationId: preview.confirmationId }),
+    ).toThrow(/budget/i);
+
+    const order = commerce.placeOrder(lowBudgetUser, {
+      confirmationId: preview.confirmationId,
+      overBudgetConfirmed: true,
+    });
+    expect(order.status).toBe('PLACED');
+  });
+
+  it('REVIEW #2 & #3: enforces chat limits strictly and preserves old cart when replaceCart fails', () => {
+    const { commerce, vegUser } = setup();
+    const dishes = catalog.dishes.filter((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'veg' && !d.allergens.includes('peanut');
+    });
+    const firstDish = dishes[0]!;
+    const otherRestDish = dishes.find((d) => d.restaurant_id !== firstDish.restaurant_id)!;
+
+    commerce.addToCart(vegUser, { dishId: firstDish.id, quantity: 1 });
+
+    // Adding from another restaurant with replaceCart=true but failing maxTotal must NOT destroy old cart
+    expect(() =>
+      commerce.addToCart(vegUser, {
+        dishId: otherRestDish.id,
+        quantity: 1,
+        replaceCart: true,
+        maxTotal: 1,
+      }),
+    ).toThrow(CommerceError);
+
+    const cartAfter = commerce.viewCart(vegUser);
+    expect(cartAfter.items).toHaveLength(1);
+    expect(cartAfter.items[0]?.dish.id).toBe(firstDish.id);
+  });
+
+  it('REVIEW #4: resets cart constraints after placing an order', () => {
+    const { commerce, otherUser } = setup();
+    const dish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'veg' && d.price <= 500;
+    })!;
+
+    commerce.addToCart(otherUser, {
+      dishId: dish.id,
+      quantity: 1,
+      dietOverride: 'veg',
+      extraAllergens: ['dairy'],
+      maxTotal: 500,
+    });
+
+    const preview = commerce.previewOrder(otherUser);
+    commerce.placeOrder(otherUser, { confirmationId: preview.confirmationId });
+
+    const nextCart = commerce.viewCart(otherUser);
+    expect(nextCart.constraints.diet).toBe('nonveg');
+    expect(nextCart.constraints.allergens).toEqual([]);
+    expect(nextCart.constraints.maxTotal).toBeUndefined();
+  });
+
+  it('REVIEW #5 & #6: applies chat constraints and per-dish ETA in searchRestaurants and previewOrder', () => {
+    const { commerce, otherUser } = setup();
+
+    // Set dietOverride='veg' via viewCart constraints
+    commerce.viewCart(otherUser, { diet: 'veg' });
+    const results = commerce.searchRestaurants(otherUser, {
+      maxEtaMinutes: 30,
+      limit: 20,
+    });
+
+    expect(results.length).toBeGreaterThan(0);
+    for (const r of results) {
+      expect(r.etaMinutes).toBeLessThanOrEqual(30);
+      for (const d of r.matchingDishes) {
+        expect(d.veg_type).toBe('veg');
+      }
+    }
+
+    // Also verify previewOrder rechecks maxEtaMinutes
+    const slowDish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && r.city === 'Bengaluru' && d.veg_type === 'veg' && d.prep_minutes >= 25;
+    })!;
+    commerce.addToCart(otherUser, { dishId: slowDish.id, quantity: 1 });
+    commerce.viewCart(otherUser, { maxEtaMinutes: 5 });
+    expect(() => commerce.previewOrder(otherUser)).toThrow(/exceeds the 5-minute limit/i);
+  });
+
+  it('REVIEW #7: stores delivery address/coords on preview & order and rejects if address changes before placeOrder', () => {
+    const { auth, commerce, vegUser } = setup();
+    const dish = catalog.dishes.find((d) => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && d.veg_type === 'veg' && !d.allergens.includes('peanut');
+    })!;
+
+    commerce.addToCart(vegUser, { dishId: dish.id, quantity: 1 });
+    const preview = commerce.previewOrder(vegUser);
+    expect(preview.deliveryAddress).toBe(vegUser.address);
+
+    const updatedUser = auth.updateProfile(vegUser.id, {
+      address: 'New Indiranagar Address',
+    });
+
+    expect(() =>
+      commerce.placeOrder(updatedUser, { confirmationId: preview.confirmationId }),
+    ).toThrow(/modified/i);
+
+    const freshPreview = commerce.previewOrder(updatedUser);
+    const order = commerce.placeOrder(updatedUser, {
+      confirmationId: freshPreview.confirmationId,
+    });
+    expect(order.deliveryAddress).toBe('New Indiranagar Address');
+  });
+});

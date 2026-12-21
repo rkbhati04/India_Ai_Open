@@ -24,10 +24,12 @@ describe('normalizeAllergen', () => {
     expect(normalizeAllergen('prawns')).toBe('shellfish');
   });
 
-  it('throws UnknownAllergenError on unrecognized or empty inputs', () => {
+  it('throws UnknownAllergenError on unrecognized, empty, or Object.prototype inputs', () => {
     expect(() => normalizeAllergen('sesame')).toThrow(UnknownAllergenError);
     expect(() => normalizeAllergen('')).toThrow(UnknownAllergenError);
     expect(() => normalizeAllergen('   ')).toThrow(UnknownAllergenError);
+    expect(() => normalizeAllergen('constructor')).toThrow(UnknownAllergenError);
+    expect(() => normalizeAllergen('toString')).toThrow(UnknownAllergenError);
   });
 });
 
@@ -40,5 +42,9 @@ describe('normalizeAllergens', () => {
       'dairy',
       'egg',
     ]);
+  });
+
+  it('expands "nuts" to both tree_nut and peanut', () => {
+    expect(normalizeAllergens(['nuts']).sort()).toEqual(['peanut', 'tree_nut']);
   });
 });
