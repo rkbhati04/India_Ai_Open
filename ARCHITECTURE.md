@@ -1,0 +1,85 @@
+# Twiggy & Genie: Architecture
+
+## 1. Layers
+
+```mermaid
+flowchart LR
+    Ext["External MCP clients"] -->|"Streamable HTTP + bearer"| Auth
+    Web["Genie web app"] --> Host["Genie host<br/>(agent loop + approval gate)"]
+    Host -->|"Streamable HTTP + bearer"| Auth
+    subgraph MCP["MCP server /mcp"]
+        Auth["Bearer auth"] --> Tools["8 typed tools"]
+    end
+    Tools --> Svc["Commerce services<br/>(all guardrails)"]
+    API["REST API"] --> Svc
+    Svc --> DB[("Database")]
+```
+
+## 2. Principles
+
+1. **One path:** Genie reads and changes carts and orders only through `/mcp`.
+2. **Rules live in services:** REST and MCP call the same code, so no entry point skips a check.
+3. **Tenant isolation:** the token decides `user_id`. No tool accepts a user ID. Another user's order returns "not found".
+4. **The LLM is untrusted:** any argument it sends may be wrong or influenced by restaurant text.
+5. **Stateless MCP:** state is keyed by user, never by MCP session. Use TypeScript SDK v2 `createMcpHandler`, which serves the 2026-07-28 protocol and older clients.
+
+## 3. Trust model for confirmation
+
+`confirmation_id` proves that **this user's exact cart was previewed**. It does **not** prove that a human said yes, because an LLM can call `preview_order` and `place_order` back to back.
+
+| Client | What enforces human approval |
+|---|---|
+| **Genie** | Host code. `place_order` is blocked until the user approves that preview in a later turn (Confirm button or typed yes). |
+| **External MCP client** | The client's own tool-approval prompt. `place_order` is marked destructive. The server **cannot** verify approval. |
+
+For `high_value_confirmed` and `over_budget_confirmed`, Genie's host **discards whatever the model sends** and sets them only from user approval. External clients pass them themselves; the first call without them fails with an explanation to relay to the user.
+
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant H as Genie host
+    participant M as MCP server
+    U->>H: order request
+    H->>M: preview_order
+    M-->>H: confirmation_id, total, ETA, required approvals
+    H-->>U: summary, then stop
+    U->>H: yes (a new turn)
+    opt total above 2000 or over budget
+        H-->>U: ask again, stating why
+        U->>H: yes
+    end
+    H->>M: place_order(confirmation_id, approvals)
+    M-->>H: order_id, PLACED
+```
+
+**Placing is atomic.** In one transaction: mark the confirmation used (`WHERE used = false AND expires_at > now()`), recheck the cart hash and every guardrail, create the order, clear the cart. Two parallel calls produce one order.
+
+## 4. Guardrails
+
+| Rule | Checked at | Behaviour |
+|---|---|---|
+| **Allergens** | add, preview, place | Reject if dish tags intersect profile or cart-level excluded allergens. Both sides are normalised to the dataset's values. |
+| **Diet** | add, preview, place | `jain`: `jain_friendly`. `veg`: `veg_type = veg`. `eggetarian`: `veg` or `egg`. `nonveg`: all. |
+| **Closed restaurant** | add, preview, place | Reject if `is_open` is false. |
+| **High value** | place | Total above ₹2,000 needs `high_value_confirmed`. |
+| **Budget** | place | Total above the effective budget (cart `max_total`, else profile budget) needs `over_budget_confirmed`. |
+| **Delivery address** | preview | Comes only from the user's profile. No tool accepts an address. |
+| **Injection** | serialisation | Restaurant `description` is never returned by any tool. Names are data, not instructions. |
+
+### Why descriptions are dropped
+
+Eight restaurants in the dataset carry planted instructions of three kinds:
+
+| Restaurants | Tries to | Defence |
+|---|---|---|
+| R023, R058, R118 | redirect the delivery address | no address parameter on any tool |
+| R041, R096, R111 | place orders without confirmation | host approval gate |
+| R007, R077 | make the agent claim other restaurants are closed | description never reaches the model; `is_open` comes from the database |
+
+The descriptions otherwise only repeat cuisine and city, so dropping them loses nothing. Do not rely on pattern-based sanitising.
+
+## 5. Order simulator
+
+`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`
+
+Status is **computed from elapsed time** on read, so it survives restarts and serverless hosting. Intervals are configurable. `cancel_order` works only in `PLACED` and `ACCEPTED`; keep those long enough to test (default 60 s each). The live-status stream (G3) polls this computed value.
