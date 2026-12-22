@@ -75,3 +75,16 @@ test('negation, incidental mentions and unprompted approvals never write', () =>
     assert.equal(resolveAction(text, one, options).kind, 'none');
   }
 });
+
+test('older menus retain their own ordinals, names, IDs and ambiguity boundaries', () => {
+  const a = { ...dosa, restaurant: 'Sweet Corner 85' };
+  const b = { ...rice, restaurant: 'Desi Cafe 55' };
+  const select = text => resolveAction(text, empty, [b], undefined, undefined, [[a]]);
+  assert.deepEqual(select('add option 1'), edit(b.dish_id, 1));
+  assert.deepEqual(select('add 1st item (Masala Dosa)'), edit(a.dish_id, 1));
+  assert.deepEqual(select('add option 1 from Sweet Corner 85'), edit(a.dish_id, 1));
+  assert.deepEqual(select('add D2'), edit(a.dish_id, 1));
+  assert.equal(select('add 1st item (Samosa)').kind, 'ask');
+  assert.equal(resolveAction('add 2nd item', empty, [b], undefined, undefined,
+    [[b, a], [b, paneer]]).kind, 'ask');
+});

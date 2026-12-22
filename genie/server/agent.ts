@@ -143,8 +143,30 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     state.cartKey = snapshot(cart);
     rememberRestrictions(message, state, cart.constraints);
     const command = message.replace(/^yes,?\s+but\s+/i, '');
-    const action = resolveAction(command, cart, state.recommendations, state.lastDishId, state.pending);
+    const displayed = state.recommendations;
+    const declined = state.pending?.type === 'switch' && /^(no|no thanks|cancel|keep (?:my |the )?cart)[.!]?$/i.test(message);
+    const resolve = () => resolveAction(command, cart, displayed, state.lastDishId, state.pending, state.previousLists);
+    let action = resolve();
+    // Older chats predate saved lists. Recover IDs only if the entire numbered
+    // menu is still identical under the current profile and restrictions.
+    if (action.kind === 'ask' && action.pending?.type === 'choice' && !state.previousLists.length) {
+      const previous = recent.filter(t => /^Show menu R\d{3}$/i.test(t.user) &&
+        t.assistant !== display(displayed) && /^\d+\. /.test(t.assistant));
+      for (const turn of previous.slice(-5)) {
+        const args = { restaurant_id: turn.user.slice(-4).toUpperCase(), temporary_filters: true,
+          safe_only: true, constraints: state.constraints, max_price: state.constraints.max_total };
+        const result = await client.callTool({ name: 'get_menu', arguments: args });
+        trace.push({ tool: 'get_menu', input: args, ok: !result.isError });
+        if (result.isError) continue;
+        const group = menuGroup(menuOutput.parse(result.structuredContent));
+        const rows = group.dishes.filter(d => d.eta_mins <= (state.constraints.max_eta_mins ?? Infinity))
+          .map(d => ({ ...d, restaurant: group.name, restaurant_id: group.restaurant_id }));
+        if (display(rows) === turn.assistant) state.previousLists.unshift(rows);
+      }
+      action = resolve();
+    }
     delete state.pending;
+    if (declined) return finish('Kept your current cart. ' + describe(cart));
     const checkoutTrace: Parameters<typeof handleCheckout>[3] = [];
     const checkout = await handleCheckout(client, session, message, checkoutTrace, action.kind !== 'none');
     if (checkout) {
@@ -154,12 +176,17 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         delete state.cartKey;
         state.constraints = {};
         state.recommendations = [];
+        state.previousLists = [];
       }
       return { ...response, ...await save(summary), tokens: 0, trace: checkoutTrace,
         cart_checked: true, recommendations: state.recommendations };
     }
     async function finish(reply: string, tokens = 0) {
-      return { reply, tokens, trace, cart_checked: true, recommendations: state.recommendations, ...await save(reply) };
+      // Save the actual order that was shown, even when a directory intervenes.
+      if (displayed.length && state.recommendations !== displayed) {
+        state.previousLists = [displayed, ...state.previousLists].slice(0, 5);
+      }
+      return { reply, tokens, trace, cart_checked: true, showsDishes: state.recommendations !== displayed, switchPending: state.pending?.type === 'switch', recommendations: state.recommendations, ...await save(reply) };
     }
     if (action.kind !== 'none') trace.push({ tool: 'view_cart', input: {}, ok: true });
     if (changed) {

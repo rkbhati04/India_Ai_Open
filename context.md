@@ -1,14 +1,15 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 00:37 IST by Codex
+**Last updated:** 2026-12-23 00:49 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
-- Phase 4.6 fixes on 883bd69. Use http://localhost:3101 (new local in-memory backend 127.0.0.1:3100). Old 3001 session separate. Both new health endpoints returned 200. No deployment.
+- Cross-menu fix on 883c08c. Use http://localhost:3102 with existing in-memory backend 127.0.0.1:3100. Old 3101 frontend is stale. No deployment.
+- Verified Sweet Corner 85 item 23 after Desi Cafe 55 item 17, keep/replace buttons and typed confirmations. Tested recovery on simulated old history. Store up to five earlier lists plus current per chat.
 - INR formatting via Intl. Plain dish orders use MCP search. No samosa in catalog, so no match is expected. Browse lists nearby restaurants then opens their safe menu. New preview returned 18 eligible restaurants for Bengaluru veg.
-- Both builds, 59 backend tests, local smoke, 37 Genie tests and 3 Chrome tests passed. General live Gemini prompts not retested. No current failing command.
+- Both builds, 59 backend tests, local smoke, 39 Genie tests and 4 Chrome tests passed. General live Gemini prompts not retested. No current failing command.
 - Browser entry genie/app/page.tsx, style.css and art.tsx. Cookie session actions under genie/app/api/web/[action]/route.ts. Authenticated GET /api/orders added to Twiggy. Deploy backend before pointing web app at Render. Browser tests use Playwright + installed Chrome per README. No deployment performed.
 - Bound checkout stages live in order_confirmations.data, never editable history. No new SQL or secrets. Genie uses deterministic host approval. No model tool for placement.
 - Genie POST /api/chat on port 3001 takes message plus conversation_id and version together for continuation. One cart per user. Try checkout, yes, second yes only for warnings requiring approval, order status.

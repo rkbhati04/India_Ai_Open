@@ -115,3 +115,39 @@ test('prices, missing dish and nearby restaurant selection', async () => {
     await browser.close();
   }
 });
+
+test('older menu choice asks before switching restaurants', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 800 } });
+    page.setDefaultTimeout(15000);
+    const click = name => page.getByRole('button', { name, exact: true }).first().click();
+    const type = async text => {
+      await page.getByLabel('Message Genie').fill(text);
+      await click('Send message');
+    };
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    await click('Browse menu');
+    await click('See nearby restaurants');
+    await page.locator('.directory button').filter({ hasText: 'Sweet Corner 85' }).click();
+    const sweet = page.locator('.results').first();
+    await sweet.locator('.dish').nth(22).waitFor();
+    await page.locator('.directory button').filter({ hasText: 'Desi Cafe 55' }).click();
+    await page.locator('.results').nth(1).locator('.dish').nth(16).getByRole('button').click();
+    await page.locator('.item').filter({ hasText: 'Fruit Custard' }).waitFor();
+    await type('add 23th item( idli sambar (combo))');
+    await page.getByText('Replace cart', { exact: true }).waitFor();
+    await type('23rd item');
+    await page.locator('.answer').filter({ hasText: 'Replace the entire cart' }).nth(1).waitFor();
+    await page.screenshot({ path: join(tmpdir(), 'twiggy-switch.png') });
+    await click('Keep my cart');
+    await page.getByText(/Kept your current cart/).waitFor();
+    await sweet.locator('.dish').nth(22).getByRole('button').click();
+    await click('Replace cart');
+    await page.locator('.item').filter({ hasText: 'Idli Sambar' }).waitFor();
+    assert.equal(await page.locator('.item').count(), 1);
+    assert.equal(await page.locator('.item').filter({ hasText: 'Fruit Custard' }).count(), 0);
+  } finally {
+    await browser.close();
+  }
+});

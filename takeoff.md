@@ -179,3 +179,7 @@ Why: Keep tokens out of browser JavaScript and support a complete menu-to-checko
 ## D-043 | 2026-12-23 00:37 IST | Codex | Proposed
 Decision: Format prices using Intl INR, show distance-ranked restaurants before menu items, and resolve plain dish requests with MCP search without Gemini.
 Why: A literal question mark corrupted price labels. Flattening search results hid restaurant selection. The old preview returned 502 for order samosa despite a healthy catalog with zero matching dishes. Missing dishes should produce an explicit empty result. Use ETA as a labeled fallback for older servers.
+
+## D-044 | 2026-12-23 00:49 IST | Codex | Proposed
+Decision: Retain up to five earlier numbered lists alongside the current recommendations. Resolve cross-menu references before invoking Gemini. Show explicit replace and keep actions.
+Why: The Sweet Corner 85 and Desi Cafe 55 replay lost item 23 when the second menu replaced the first. Keeping IDs in display order preserves the selected variant and lets the user decide whether to clear the cart.

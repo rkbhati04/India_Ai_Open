@@ -61,6 +61,8 @@ type Restaurant = {
 type Directory = { restaurants?: Restaurant[]; sort?: 'distance' | 'eta' };
 type Turn = Directory & { user: string; assistant: string; trace?: { tool: string; ok: boolean }[]; dishes?: Dish[] };
 type Reply = Directory & {
+  switchPending?: boolean;
+  showsDishes?: boolean;
   reply: string;
   trace: NonNullable<Turn['trace']>;
   recommendations: Dish[];
@@ -170,6 +172,7 @@ export default function Home() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [panel, setPanel] = useState<Panel>();
   const [message, setMessage] = useState('');
+  const [switchPending, setSwitchPending] = useState(false);
   const [pending, setPending] = useState('');
   const [review, setReview] = useState<Reply['checkout']>();
   const [busy, setBusy] = useState(true);
@@ -185,6 +188,7 @@ export default function Home() {
     setActive(undefined);
     setTurns([]);
     setReview(undefined);
+    setSwitchPending(false);
     setMessage('');
     open();
   }
@@ -286,8 +290,8 @@ export default function Home() {
         version: active?.version,
       });
       setReview(data.checkout);
+      setSwitchPending(!!data.switchPending);
       setActive({ id: data.conversation_id, version: data.version, title: active?.title ?? text });
-      const show = data.trace.some((t) => t.tool === 'search_restaurants' || t.tool === 'get_menu');
       setTurns((old) => [
         ...old,
         {
@@ -296,7 +300,7 @@ export default function Home() {
           sort: data.sort,
           assistant: data.reply,
           trace: data.trace,
-          dishes: show ? data.recommendations : undefined,
+          dishes: data.showsDishes ? data.recommendations : undefined,
         },
       ]);
       setPending('');
@@ -633,11 +637,13 @@ export default function Home() {
                                 </small>
                                 <div className="row">
                                   <b>{money(d.price)}</b>
-                                  {i === turns.length - 1 && (
+                                  {(i === turns.length - 1 || !turn.assistant.includes('Which replacement')) && (
                                     <button
                                       disabled={busy}
                                       onClick={() =>
-                                        send(
+                                        i !== turns.length - 1
+                                          ? send('Add ' + d.dish_id, 'Add ' + d.name + ' from ' + d.restaurant)
+                                          : send(
                                           (turn.assistant.includes('Which replacement') ? '' : 'Add ') +
                                             'option ' +
                                             (j + 1),
@@ -695,6 +701,14 @@ export default function Home() {
                     )}
                   </article>
                 ))}
+                {switchPending && !pending && (
+                  <div className="actions">
+                    <button className="primary" disabled={busy} onClick={() => send('Yes, switch restaurants')}>
+                      Replace cart
+                    </button>
+                    <button disabled={busy} onClick={() => send('Keep my cart')}>Keep my cart</button>
+                  </div>
+                )}
                 {waiting && !pending && (
                   <div className="actions">
                     <button className="primary" disabled={busy} onClick={() => send('yes')}>

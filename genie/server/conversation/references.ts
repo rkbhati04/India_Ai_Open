@@ -1,5 +1,5 @@
 type Item = { dish_id: string; name: string; price: number; spice_level?: number };
-export type Dish = Item & { restaurant_id: string };
+export type Dish = Item & { restaurant_id: string; restaurant?: string };
 export type Cart = { restaurant_id: string | null; items: readonly (Item & { quantity: number })[] };
 export type Pending =
   | { type: 'switch'; dish_id: string; quantity: number; restaurant_id: string; cartKey: string }
@@ -49,24 +49,51 @@ function edit(dish_id: string, quantity: number, extra: { replace_dish_id?: stri
   return { kind: 'edit', args: { dish_id, quantity, mode: 'set', ...extra } };
 }
 
+// Each numbered list keeps its own positions. Never renumber a combined list.
+function words(s: string) {
+  return normalize(s).replace(/[(),:]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function selectDish(ref: string, current: readonly Dish[], earlier: readonly (readonly Dish[])[]) {
+  const parts = ref.split(/\s+from\s+/);
+  const restaurant = parts[1]?.replace(/^the /, '');
+  const match = parts[0].match(/^(?:the )?(?:(?:option|number|item)\s*)?#?(\d+)(?:st|nd|rd|th)?(?:\s+(?:item|option|one))?(?=$|\s|\(|:)(.*)$/);
+  const index = match ? Number(match[1]) - 1 : undefined;
+  const hint = match && words(match[2]);
+  const candidates = new Map<string, Dish>();
+  for (const list of [current, ...earlier]) {
+    const named = (d: Dish) => !restaurant || normalize(d.restaurant ?? d.restaurant_id) === restaurant;
+    const dish = index === undefined ? pick(list.filter(named), parts[0]) : list[index];
+    if (!dish || !named(dish) || (hint && words(dish.name) !== hint)) continue;
+    if (list === current && !restaurant && !hint) return dish;
+    candidates.set(dish.dish_id, dish);
+  }
+  return candidates.size === 1 ? [...candidates.values()][0] : undefined;
+}
+
 // Only user commands can create an edit. Recommendations supply identifiers in display order.
 export function resolveAction(message: string, cart: Cart, recommendations: readonly Dish[],
-  lastDishId?: string, pending?: Pending): Resolution {
+  lastDishId?: string, pending?: Pending, earlier: readonly (readonly Dish[])[] = []): Resolution {
   const text = normalize(message).replace(/^please /, '').replace(/ please$/, '');
   const none = { kind: 'none' } as const;
   if (!text || /\b(no|not|never|don['’]?t|cancel|instead of|except|unless|without)\b/.test(text)) return none;
-  if (pending?.type === 'switch' && /^(yes|yes,? switch( restaurants?)?|switch restaurants?|yes,? replace (my |the )?cart)$/.test(text)) {
-    const choice = recommendations.find(d => d.dish_id === pending.dish_id && d.restaurant_id === pending.restaurant_id);
+  const lists = [recommendations, ...earlier];
+  if (pending?.type === 'switch' && !message.includes('?') && /^(yes|yes,? switch( restaurants?)?|switch restaurants?|yes,? replace (my |the )?cart)$/.test(text)) {
+    const choice = lists.flat().find(d => d.dish_id === pending.dish_id && d.restaurant_id === pending.restaurant_id);
     if (!choice || key(cart) !== pending.cartKey) return ask('Your cart or options changed. Which dish should I add?');
     return edit(choice.dish_id, pending.quantity, { replace_cart: true });
   }
 
   function add(ref: string, quantity: number): Resolution {
     if (!Number.isSafeInteger(quantity) || quantity < 1) return ask('How many servings should I add?');
-    const choice = pick(recommendations, ref);
-    if (!choice) return ask('Which recommendation should I add?', { type: 'choice', quantity });
+    const choice = selectDish(ref, recommendations, earlier);
+    if (!choice) return ask('Which dish and restaurant do you mean? You can also tap Add on the dish.', { type: 'choice', quantity });
     if (cart.items.length && choice.restaurant_id !== cart.restaurant_id) {
-      return ask('Adding ' + choice.name + ' will replace your entire cart. Switch restaurants?', {
+      const source = lists.flat().find(d => d.restaurant_id === cart.restaurant_id)?.restaurant;
+      const contents = cart.items.map(i => i.quantity + ' x ' + i.name).join(', ');
+      const total = cart.items.reduce((sum, i) => sum + i.price * i.quantity, 0);
+      return ask('Your cart has ' + contents + (source ? ' from ' + source : '') + ' (\u20b9' + total +
+        '). Only one restaurant is allowed per order. Replace the entire cart with ' + quantity + ' x ' +
+        choice.name + ' from ' + (choice.restaurant ?? choice.restaurant_id) + ' (\u20b9' + choice.price * quantity + ')?', {
         type: 'switch', dish_id: choice.dish_id, restaurant_id: choice.restaurant_id, quantity, cartKey: key(cart),
       });
     }
@@ -125,10 +152,14 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
   const addition = text.match(/^add (.+?)(?: to (?:my |the )?cart)?$/);
   if (addition) {
     const amount = addition[1].match(/^(\w+) (.+)$/);
-    if (amount && count(amount[1]) >= 0) return add(amount[2], count(amount[1]));
+    if (amount && count(amount[1]) >= 0 && !/^(item|option)$/i.test(amount[2])) return add(amount[2], count(amount[1]));
     return add(addition[1], 1);
   }
-  if (pending?.type === 'choice' && pick(recommendations, text)) return add(text, pending.quantity);
+  if ((pending?.type === 'choice' || pending?.type === 'switch') &&
+      (/^(?:the )?(?:(?:item|option|number)\s*)?#?\d+(?:st|nd|rd|th)?(?:\s|$)/.test(text) ||
+       (pending.type === 'choice' && selectDish(text, recommendations, earlier)))) {
+    return add(text, pending.quantity);
+  }
   if (pending?.type === 'target' && pick(cart.items, text)) return change(text, pending);
   if (pending?.type === 'swap' && pick(recommendations, text)) {
     const item = cart.items.find(i => i.dish_id === pending.dish_id);

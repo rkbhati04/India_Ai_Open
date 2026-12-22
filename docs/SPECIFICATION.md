@@ -156,6 +156,12 @@ The host resolves a requested edit in code, checks the live shared cart and call
 
 The cart update and history append commit separately. If either conflicts, refresh the conversation and the cart before retrying. A successful cart update can survive a failed history append.
 
+### References across menus
+
+The host retains the current numbered list and up to five previous lists in each chat. Ordinals prefer the current list. Dish names and restaurant qualifiers narrow matches. An unresolved or ambiguous numbered follow-up to an add request asks for clarification. Earlier Add buttons identify dishes by ID. Older chats without retained lists can recover recent menu IDs when a fresh safe menu matches the entire saved numbered text.
+
+Adding from another restaurant prompts with the existing cart, proposed replacement and both totals. Declining preserves the cart. Approval applies only to the unchanged cart and the pending choice. A restaurant switch never authorizes checkout.
+
 ### Checkout protocol
 
 Genie issues `preview_order` with `checkout: {conversation_id, version, constraints?}` where version is the current chat version plus one. For `place_order`, the binding uses the current version and omits constraints. The host obtains the confirmation ID from Twiggy. It never accepts one in a chat request. Unbound MCP clients keep the original contract. A bound confirmation cannot be used without its binding.
