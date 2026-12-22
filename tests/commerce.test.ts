@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { loadCatalog } from '../src/data/loader.js';
+import { resolveCoordinates } from '../src/domain/cities.js';
 import { AuthService } from '../src/services/auth.js';
 import { CommerceError, CommerceService } from '../src/services/commerce.js';
+import { calculateEtaMinutes } from '../src/services/eta.js';
 
 describe('CommerceService', () => {
   const catalog = loadCatalog();
@@ -45,6 +47,23 @@ describe('CommerceService', () => {
         expect(d.price).toBeLessThanOrEqual(350);
       }
     }
+  });
+
+  it('getMenu ETA uses max dish prep_minutes (per spec)', () => {
+    const { commerce, vegUser } = setup();
+    const restaurant = catalog.restaurantById.get('R001')!;
+    const dishes = catalog.dishesByRestaurantId.get(restaurant.id)!;
+    const maxPrep = Math.max(...dishes.map((d) => d.prep_minutes));
+    const minPrep = Math.min(...dishes.map((d) => d.prep_minutes));
+    expect(maxPrep).toBeGreaterThan(minPrep);
+
+    const expected = calculateEtaMinutes(
+      maxPrep,
+      resolveCoordinates(vegUser.city, vegUser.lat, vegUser.lng),
+      { lat: restaurant.lat, lng: restaurant.lng },
+    );
+    const menu = commerce.getMenu(vegUser, { restaurantId: restaurant.id });
+    expect(menu.etaMinutes).toBe(expected.etaMinutes);
   });
 
   it('supports cart add, set, removal, and single-restaurant check', () => {
@@ -363,5 +382,63 @@ describe('CommerceService', () => {
     expect(() =>
       commerce.placeOrder(user, { confirmationId: preview.confirmationId }),
     ).toThrow(/budget/i);
+  });
+
+  it.each([{ maxTotal: 1 }, { maxEtaMinutes: 1 }])('rejects stale previews after tightening %o', (limits) => {
+    const { commerce, vegUser: user } = setup();
+    commerce.addToCart(user, { dishId: 'D0001' });
+    const { confirmationId } = commerce.previewOrder(user);
+    commerce.viewCart(user, limits);
+    expect(() => commerce.placeOrder(user, { confirmationId, overBudgetConfirmed: true })).toThrow(/preview/i);
+  });
+
+  it('requires a new preview after a profile budget change and expires exactly at five minutes', () => {
+    let now = 0;
+    const { commerce, vegUser: user } = setup(() => now);
+    commerce.addToCart(user, { dishId: 'D0001' });
+    const { confirmationId } = commerce.previewOrder(user);
+    expect(() => commerce.placeOrder({ ...user, defaultBudget: 1 }, { confirmationId })).toThrow(/preview/i);
+    now = 300000;
+    expect(() => commerce.placeOrder(user, { confirmationId })).toThrow(/expired/i);
+  });
+
+  it('clears chat constraints on last removal and invalidates a preview on quantity edits', () => {
+    const { commerce, otherUser: user } = setup();
+    commerce.addToCart(user, { dishId: 'D0001', constraints: { diet: 'veg' } });
+    const { confirmationId } = commerce.previewOrder(user);
+    commerce.addToCart(user, { dishId: 'D0001' });
+    expect(() => commerce.placeOrder(user, { confirmationId })).toThrow();
+    const cart = commerce.addToCart(user, { dishId: 'D0001', mode: 'set', quantity: 0 });
+    expect(cart.constraints.diet).toBe('nonveg');
+  });
+
+  it('warns outside hours by default and rechecks enforced IST hours at placement', () => {
+    let now = Date.parse('2026-12-22T22:59:00+05:30');
+    const user = setup().otherUser;
+    const dish = catalog.dishes.find(d => {
+      const r = catalog.restaurantById.get(d.restaurant_id)!;
+      return r.is_open && r.open_hours === '10:00-23:00';
+    })!;
+    const strict = new CommerceService(catalog, { now: () => now, enforceHours: true });
+    strict.addToCart(user, { dishId: dish.id });
+    const { confirmationId } = strict.previewOrder(user);
+    now += 60000;
+    expect(() => strict.placeOrder(user, { confirmationId })).toThrow(/closed/i);
+    expect(() => strict.previewOrder(user)).toThrow(/closed/i);
+    expect(() => strict.addToCart(user, { dishId: dish.id })).toThrow(/closed/i);
+    const normal = new CommerceService(catalog, { now: () => now, enforceHours: false });
+    normal.addToCart(user, { dishId: dish.id });
+    expect(normal.previewOrder(user).warnings.join()).toContain('IST');
+  });
+
+  it('handles overnight menus in IST and excludes closed restaurants from default search', () => {
+    const r = catalog.restaurants.find(r => r.is_open && r.open_hours === '18:00-02:00')!;
+    const user = { ...setup().otherUser, city: r.city };
+    let now = Date.parse('2026-12-22T01:59:00+05:30');
+    const svc = new CommerceService(catalog, { now: () => now, enforceHours: true });
+    expect(svc.getMenu(user, { restaurantId: r.id }).restaurant.is_open).toBe(true);
+    now += 60000;
+    expect(svc.getMenu(user, { restaurantId: r.id }).restaurant.is_open).toBe(false);
+    expect(svc.searchRestaurants(user, { query: r.name })).toHaveLength(0);
   });
 });

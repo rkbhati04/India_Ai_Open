@@ -57,3 +57,37 @@ Why: Work must continue when one agent's free quota ends.
 ## D-012 | 2026-12-21 15:05 +05:30 | Owner | Accepted
 Decision: Owner accepted all Proposed decisions (D-001 through D-009, and D-011).
 Why: Owner confirmed in chat to proceed as planned.
+
+## D-013 | 2026-12-21 19:30 IST | Claude | Proposed
+Decision: Approval is needed above the lower of chat `max_total` and profile budget. Amends D-004.
+Why: A chat value of 100000 skipped approval on a 100 budget.
+
+## D-014 | 2026-12-21 19:30 IST | Claude | Proposed
+Decision: Persist per-user state as JSONB rows with a user row lock; keep the services synchronous; catalog is seeded to Postgres and cached in memory.
+Why: Survives restarts and makes placing atomic without a rewrite, with four days left.
+
+## D-015 | 2026-12-21 19:30 IST | Claude | Proposed
+Decision: Express for REST and `/mcp`; host on Render free tier with Neon Postgres.
+Why: Both have free tiers; Neon's free database does not expire after 30 days.
+## D-016 | 2026-12-22 11:10 IST | Owner | Accepted
+Decision: Owner accepted D-013, D-014 and D-015.
+Why: Phase 3 built and deployed on that basis; build, 33 tests and live smoke pass.
+## D-017 | 2026-12-22 11:21 +05:30 | DeepSeek | Proposed
+Decision: Added the REST commerce routes (`/api/restaurants`, `/api/restaurants/:id/menu`, `/api/cart`, `/api/cart/items`, `/api/orders/preview`, `/api/orders`, `/api/orders/:id`, `/api/orders/:id/cancel`) in `src/server/index.ts`; all require bearer auth, validate query/body input with zod, and call the same services through `runForUser`. `scripts/smoke.ts` checks REST preview, place, track, cancel, and the 401 without a token against the live URL.
+Why: Spec section 5 requires REST parity with MCP tools and authentication except for signup/login/eval token.
+
+## D-018 | 2026-12-22 11:21 +05:30 | DeepSeek | Proposed
+Decision: Expanded allergen aliases in `src/domain/allergens.ts` for common synonyms and spelling variants (ground nuts, specific tree nuts, dairy/milk products, egg parts, barley/rye, soy beans, seafood and shellfish names). The canonical 7 values are unchanged and truly unknown names are still rejected.
+Why: The dataset README has no individual allergen list; the distinct dish allergens are the 7 canonical values. Broader aliases make user-facing input forgiving without silently accepting unknown allergens.
+
+## D-019 | 2026-12-22 11:21 +05:30 | DeepSeek | Proposed
+Decision: Rate-limit `POST /api/eval/token` to 30 requests per minute per IP with an in-memory fixed window, and set Express `trust proxy` to 1. Added `tests/server.test.ts` covering the 30/min limit and per-IP isolation.
+Why: Spec requires rate limiting while keeping eval token open to graders; Render is behind one proxy.
+
+## D-020 | 2026-12-22 11:21 +05:30 | DeepSeek | Proposed
+Decision: `getMenu` now computes ETA from the maximum `prep_minutes` across the menu instead of the minimum; added a regression test.
+Why: Spec section 4 and D-009 define ETA as max dish prep + travel time; menu ETA was inconsistent.
+
+## D-021 | 2026-12-22 11:36 IST | Codex | Proposed
+Decision: Bind previews to effective diet, allergens, budget settings and ETA limit. Recheck totals and ETA at placement. Expire at five minutes, reset chat limits on last removal, use full UUID order IDs. Warn at preview outside IST hours and optionally enforce with ENFORCE_OPEN_HOURS=true. MINUTES_PER_KM defaults to 3.
+Why: Prevent stale approvals, reduce order ID collision risk and implement D-009. Older pending previews require a fresh preview after deployment.

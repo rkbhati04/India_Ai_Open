@@ -1,7 +1,8 @@
 import type { Coordinates } from '../domain/cities.js';
 
 const EARTH_RADIUS_KM = 6371;
-const MINUTES_PER_KM = 3;
+const configuredSpeed = Number(process.env.MINUTES_PER_KM);
+const MINUTES_PER_KM = Number.isFinite(configuredSpeed) && configuredSpeed > 0 ? configuredSpeed : 3;
 
 function toRadians(deg: number): number {
   return (deg * Math.PI) / 180;

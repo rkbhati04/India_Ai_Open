@@ -222,15 +222,23 @@ function hashCart(
   deliveryAddress: string,
   deliveryCoords: Coordinates,
   catalog: Catalog,
+  constraints: CartConstraints,
+  profileBudget: number,
 ): string {
   const sorted = [...items.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([dishId, qty]) => [dishId, qty, catalog.dishById.get(dishId)?.price ?? 0]);
+    .map(([dishId, qty]) => [dishId, qty, catalog.dishById.get(dishId)?.price ?? 0] as const);
   return createHash('sha256')
     .update(
       JSON.stringify({
         restaurantId,
         sorted,
+        total: sorted.reduce((sum, [, qty, price]) => sum + qty * price, 0),
+        diet: constraints.diet,
+        allergens: [...constraints.allergens].sort(),
+        budget: profileBudget,
+        maxTotal: constraints.maxTotal,
+        maxEtaMinutes: constraints.maxEtaMinutes,
         deliveryAddress,
         deliveryCoords,
       }),
@@ -255,6 +263,7 @@ export interface UserCommerceState {
 
 export interface CommerceOptions {
   readonly confirmationTtlMs?: number;
+  readonly enforceHours?: boolean;
   readonly stepMs?: number;
   readonly now?: () => number;
 }
@@ -265,11 +274,13 @@ export class CommerceService {
   private readonly confirmations = new Map<string, InternalConfirmation>();
   private readonly orders = new Map<string, InternalOrder>();
   private readonly confirmationTtlMs: number;
+  private readonly enforceHours: boolean;
   private readonly stepMs: number;
   private readonly now: () => number;
 
   constructor(catalog: Catalog, options: CommerceOptions = {}) {
     this.catalog = catalog;
+    this.enforceHours = options.enforceHours ?? (process.env.ENFORCE_OPEN_HOURS === 'true');
     this.confirmationTtlMs = options.confirmationTtlMs ?? 5 * 60 * 1000;
     const envStep = Number(process.env.ORDER_STEP_MS);
     this.stepMs =
@@ -345,6 +356,19 @@ export class CommerceService {
     }
   }
 
+  private withinHours(restaurant: Restaurant): boolean {
+    // IST is UTC+05:30 year-round. Opening is inclusive, closing exclusive.
+    const clock = new Date(this.now() + 330 * 60_000).toISOString().slice(11, 16);
+    const [start, end] = restaurant.open_hours.split('-');
+    return start < end ? clock >= start && clock < end : clock >= start || clock < end;
+  }
+
+  private availability(restaurant: Restaurant): Restaurant {
+    return this.enforceHours && !this.withinHours(restaurant)
+      ? { ...restaurant, is_open: false }
+      : restaurant;
+  }
+
   searchRestaurants(
     user: UserProfile,
     input: SearchRestaurantsInput = {},
@@ -376,7 +400,8 @@ export class CommerceService {
 
     const results: RestaurantSearchResult[] = [];
 
-    for (const restaurant of this.catalog.restaurants) {
+    for (const entry of this.catalog.restaurants) {
+      const restaurant = this.availability(entry);
       if (restaurant.city !== city) continue;
       if (openOnly && !restaurant.is_open) continue;
       if (input.minRating !== undefined && restaurant.rating < input.minRating) continue;
@@ -483,12 +508,12 @@ export class CommerceService {
 
     const userCoords = resolveCoordinates(user.city, user.lat, user.lng);
     const rawDishes = this.catalog.dishesByRestaurantId.get(restaurant.id) ?? [];
-    const minPrep =
+    const maxPrep =
       rawDishes.length > 0
-        ? Math.min(...rawDishes.map((d) => d.prep_minutes))
+        ? Math.max(...rawDishes.map((d) => d.prep_minutes))
         : 15;
     const { etaMinutes, distanceKm } = calculateEtaMinutes(
-      minPrep,
+      maxPrep,
       userCoords,
       { lat: restaurant.lat, lng: restaurant.lng },
     );
@@ -514,7 +539,7 @@ export class CommerceService {
         continue;
       }
 
-      const safety = checkDishSafety(dish, restaurant, constraints);
+      const safety = checkDishSafety(dish, this.availability(restaurant), constraints);
       if (safeOnly && !safety.safe) continue;
 
       dishes.push({
@@ -525,7 +550,7 @@ export class CommerceService {
     }
 
     return {
-      restaurant: toPublicRestaurant(restaurant),
+      restaurant: toPublicRestaurant(this.availability(restaurant)),
       etaMinutes,
       distanceKm,
       dishes,
@@ -596,6 +621,7 @@ export class CommerceService {
       cart.items.delete(dish.id);
       if (cart.items.size === 0) {
         cart.restaurantId = null;
+        cart.constraints = {};
       }
       this.invalidateUserConfirmations(user.id);
       return this.buildCartView(user, cart);
@@ -617,7 +643,7 @@ export class CommerceService {
       user,
       nextStoredConstraints,
     );
-    const safety = checkDishSafety(dish, restaurant, effectiveConstraints);
+    const safety = checkDishSafety(dish, this.availability(restaurant), effectiveConstraints);
     if (!safety.safe) {
       throw new CommerceError(safety.code, safety.reason, 400);
     }
@@ -681,7 +707,7 @@ export class CommerceService {
     const items = this.materializeItems(cart.items);
 
     for (const item of items) {
-      const safety = checkDishSafety(item.dish, restaurant, constraints);
+      const safety = checkDishSafety(item.dish, this.availability(restaurant), constraints);
       if (!safety.safe) {
         throw new CommerceError(safety.code, safety.reason, 400);
       }
@@ -714,6 +740,9 @@ export class CommerceService {
     const overBudget = totalAmount > budgetLimit;
 
     const warnings: string[] = [];
+    if (!this.withinHours(restaurant)) {
+      warnings.push('Outside listed opening hours (' + restaurant.open_hours + ' IST).');
+    }
     if (requiresHighValueConfirmation) {
       warnings.push(
         `Order total is ₹${totalAmount} (above ₹2,000). Explicit high-value confirmation is required.`,
@@ -738,6 +767,8 @@ export class CommerceService {
         deliveryAddress,
         deliveryCoords,
         this.catalog,
+        constraints,
+        user.defaultBudget,
       ),
       totalAmount,
       etaMinutes: finalEta,
@@ -788,7 +819,7 @@ export class CommerceService {
         400,
       );
     }
-    if (this.now() > conf.expiresAtMs) {
+    if (this.now() >= conf.expiresAtMs) {
       throw new CommerceError(
         'CONFIRMATION_EXPIRED',
         'Confirmation ID has expired. Run preview_order again.',
@@ -808,11 +839,13 @@ export class CommerceService {
       user.address,
       currentCoords,
       this.catalog,
+      this.getEffectiveConstraints(user, cart),
+      user.defaultBudget,
     );
     if (cart.restaurantId !== conf.restaurantId || currentHash !== conf.cartHash) {
       throw new CommerceError(
         'CART_CHANGED',
-        'Cart or delivery address was modified after preview_order. Run preview_order again.',
+        'Cart, constraints or delivery address was modified after preview_order. Run preview_order again.',
         409,
       );
     }
@@ -821,10 +854,16 @@ export class CommerceService {
     const constraints = this.getEffectiveConstraints(user, cart);
     const items = this.materializeItems(cart.items);
     for (const item of items) {
-      const safety = checkDishSafety(item.dish, restaurant, constraints);
+      const safety = checkDishSafety(item.dish, this.availability(restaurant), constraints);
       if (!safety.safe) {
         throw new CommerceError(safety.code, safety.reason, 400);
       }
+    }
+
+    const totals = this.computeTotals(user, restaurant, cart.items);
+    if (totals.totalAmount !== conf.totalAmount || totals.etaMinutes !== conf.etaMinutes ||
+        (constraints.maxEtaMinutes !== undefined && conf.etaMinutes > constraints.maxEtaMinutes)) {
+      throw new CommerceError('CART_CHANGED', 'Total or ETA changed. Run preview_order again.', 409);
     }
 
     if (conf.requiresHighValueConfirmation && input.highValueConfirmed !== true) {
@@ -835,7 +874,7 @@ export class CommerceService {
       );
     }
 
-    if (conf.overBudget && input.overBudgetConfirmed !== true) {
+    if (conf.totalAmount > Math.min(user.defaultBudget, constraints.maxTotal ?? Infinity) && input.overBudgetConfirmed !== true) {
       throw new CommerceError(
         'OVER_BUDGET_CONFIRMATION_REQUIRED',
         `Order total ₹${conf.totalAmount} exceeds your budget. Explicit confirmation is required.`,
@@ -846,7 +885,7 @@ export class CommerceService {
     conf.used = true;
     const timestamp = new Date(this.now()).toISOString();
     const order: InternalOrder = {
-      id: `ORD_${randomUUID().slice(0, 8).toUpperCase()}`,
+      id: `ORD_${randomUUID().toUpperCase()}`,
       userId: user.id,
       restaurant: toPublicRestaurant(restaurant),
       items,
