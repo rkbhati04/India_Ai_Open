@@ -111,3 +111,11 @@ Why: R073 Jeera Rice takes 37 minutes, while restaurant search previously expose
 ## D-026 | 2026-12-22 12:55 IST | Codex | Proposed
 Decision: Store invalidatedByCartEdit separately in confirmation JSONB and return CART_CHANGED after edits. Reserve CONFIRMATION_USED for consumed previews going forward.
 Why: An edit should never imply placement or allow a restored cart to reuse a stale preview. Legacy used flags remain blocked.
+
+## D-027 | 2026-12-22 14:43 IST | Owner | Accepted
+Decision: Use Next.js and Vercel AI SDK with the existing Render backend, Gemini free tier and Option B (conversational ordering with a live cart). Discuss layout and theme before writing Phase 4 code.
+Why: The competition emphasizes multi-turn ordering, visible safety checks and confirmation through the same MCP tools. Exact model and UI details remain open.
+
+## D-028 | 2026-12-22 14:43 IST | Codex | Proposed
+Decision: Test gemini-helium first against a small set of ordering intents and check free project limits before selecting a model for all 40 evaluations.
+Why: Google lists free-tier function calling. Account quota and performance on the actual tools remain unverified.
