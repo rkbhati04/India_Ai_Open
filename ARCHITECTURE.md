@@ -23,7 +23,13 @@ The Next.js application in `genie/` has an independent dependency lockfile. The 
 
 ### Model provider (Phase 4.2)
 
-`genie/server/gemini.ts` reads the key on demand and creates a server-only Google provider pinned to Gemini 3.5 Flash-Lite. The separate `check:gemini` command tests a single model decision with no execution handlers, automatic retries or user credentials in the prompt. Only the host may authorize and execute MCP operations. Connecting model proposals to live tools is the next milestone.
+`genie/server/gemini.ts` reads the key on demand and creates a server-only Google provider pinned to Gemini 3.5 Flash-Lite. The separate `check:gemini` command tests a single model decision with no execution handlers, automatic retries or user credentials in the prompt. Only the host may authorize and execute MCP operations. The separate chat route executes a limited set of tools.
+
+### Read-only chat (Phase 4.3)
+
+`POST /api/chat` validates the message and connects to MCP with the caller's token before invoking Gemini. Each turn has one MCP client, up to four model steps, up to four tool calls including parallel proposals and a 90-second deadline. The SDK passes validated tool outputs back to Gemini for the final answer. No conversation history is stored.
+
+The host registers only `search_restaurants`, `get_menu`, `view_cart` and `track_order`. It forces open-only search and safe-only menus. When dietary filters are supplied it sets `temporary_filters` itself, so search and menu lookups cannot update stored constraints. Output schemas exclude restaurant descriptions. Unknown calls, tool errors and incomplete results fail closed. HTTP 400 indicates invalid input, 401 authentication failure, 429 a model rate limit and 502 a failed turn. No placement tool is registered.
 
 ## 2. Principles
 

@@ -92,6 +92,8 @@ All tools use strict schemas. Service errors contain `code` and `message`. The M
 | `track_order` | `order_id` | status, ETA, timeline, items |
 | `cancel_order` | `order_id`, `reason?` | `CANCELLED`, or error if too late |
 
+For MCP search and menu, `temporary_filters: true` applies supplied constraints to this lookup without saving them on the cart. Existing profile and cart safety rules still apply. Omit the flag for persistent chat constraints.
+
 Spice levels range from 0 through 5. Search and menu accept `min_spice`, its legacy alias `min_spice_level` and `max_spice_level`. `min_spice` takes precedence. Conflicting top-level and nested diets are rejected. Tracking returns `timeline` entries with `status` and `at`, plus the same line-item fields as the cart.
 
 Adding from a second restaurant fails unless `replace_cart` is true.

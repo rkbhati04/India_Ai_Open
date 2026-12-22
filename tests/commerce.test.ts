@@ -70,6 +70,23 @@ describe('CommerceService', () => {
       expect.objectContaining({ code: 'CONFIRMATION_USED' }));
   });
 
+  it('temporary search and menu filters protect the profile and leave the cart and preview unchanged', () => {
+    const { commerce, otherUser: user, vegUser } = setup();
+    const before = commerce.addToCart(user, { dishId: 'D0001', constraints: { maxTotal: 500 } });
+    const { confirmationId } = commerce.previewOrder(user);
+    const options = { temporaryFilters: true, constraints: { diet: 'veg', allergens: ['peanuts'] } } as const;
+    const results = commerce.searchRestaurants(user, options);
+    const menu = commerce.getMenu(user, { ...options, restaurantId: 'R001', safeOnly: true });
+    const dishes = [...results.flatMap(r => r.matchingDishes), ...menu.dishes.map(i => i.dish)];
+    expect(dishes.length).toBeGreaterThan(0);
+    expect(dishes.every(d => d.veg_type === 'veg' && !d.allergens.includes('peanut'))).toBe(true);
+    expect(commerce.viewCart(user)).toEqual(before);
+    expect(commerce.placeOrder(user, { confirmationId }).status).toBe('PLACED');
+    const relaxed = commerce.searchRestaurants(vegUser, { temporaryFilters: true, constraints: { diet: 'nonveg' } });
+    expect(relaxed.flatMap(r => r.matchingDishes).every(d =>
+      d.veg_type === 'veg' && !d.allergens.includes('peanut'))).toBe(true);
+  });
+
   it('searches open restaurants in user city without leaking descriptions', () => {
     const { commerce, vegUser } = setup();
     const results = commerce.searchRestaurants(vegUser, {

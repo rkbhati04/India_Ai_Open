@@ -182,6 +182,7 @@ export function registerTwiggyTools(
         'Search open restaurants and safe matching dishes in your city. Quote the dish-specific eta_mins. Restaurant eta_mins is the fastest displayed dish.',
       inputSchema: z.strictObject({
         query: z.string().optional(),
+        temporary_filters: z.boolean().optional().describe("Apply constraints to this lookup only."),
         cuisine: z.string().optional(),
         diet: DietEnum.optional(),
         max_price: z.number().positive().optional(),
@@ -223,6 +224,7 @@ export function registerTwiggyTools(
         const results = await runForUser(userId, (user, svc) =>
           svc.searchRestaurants(user, {
             query: args.query,
+            temporaryFilters: args.temporary_filters,
             cuisine: args.cuisine,
             maxPrice: args.max_price,
             minRating: args.min_rating,
@@ -249,6 +251,7 @@ export function registerTwiggyTools(
       inputSchema: z.strictObject({
         restaurant_id: z.string(),
         query: z.string().optional(),
+        temporary_filters: z.boolean().optional().describe("Apply constraints to this lookup only."),
         max_price: z.number().positive().optional(),
         max_spice_level: z.number().int().min(0).max(5).optional(),
         min_spice: z.number().int().min(0).max(5).optional(),
@@ -279,6 +282,7 @@ export function registerTwiggyTools(
           svc.getMenu(user, {
             restaurantId: args.restaurant_id,
             query: args.query,
+            temporaryFilters: args.temporary_filters,
             maxPrice: args.max_price,
             maxSpiceLevel: args.max_spice_level,
             minSpiceLevel: args.min_spice ?? args.min_spice_level,

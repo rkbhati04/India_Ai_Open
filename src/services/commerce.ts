@@ -51,6 +51,7 @@ export interface ChatConstraintsInput {
 }
 
 export interface SearchRestaurantsInput {
+  readonly temporaryFilters?: boolean;
   readonly query?: string;
   readonly city?: string;
   readonly cuisine?: string;
@@ -73,6 +74,7 @@ export interface RestaurantSearchResult {
 }
 
 export interface GetMenuInput {
+  readonly temporaryFilters?: boolean;
   readonly restaurantId: string;
   readonly query?: string;
   readonly maxPrice?: number;
@@ -370,19 +372,22 @@ export class CommerceService {
       : restaurant;
   }
 
+  private lookupConstraints(
+    user: UserProfile,
+    input: SearchRestaurantsInput | GetMenuInput,
+  ): CartConstraints {
+    const cart = this.getOrCreateCart(user.id);
+    if (!input.constraints) return this.getEffectiveConstraints(user, cart);
+    const merged = this.mergeChatConstraints(user, cart.constraints, input.constraints);
+    if (!input.temporaryFilters) cart.constraints = merged;
+    return this.computeEffectiveConstraints(user, merged);
+  }
+
   searchRestaurants(
     user: UserProfile,
     input: SearchRestaurantsInput = {},
   ): RestaurantSearchResult[] {
-    const cart = this.getOrCreateCart(user.id);
-    if (input.constraints) {
-      cart.constraints = this.mergeChatConstraints(
-        user,
-        cart.constraints,
-        input.constraints,
-      );
-    }
-    const effective = this.getEffectiveConstraints(user, cart);
+    const effective = this.lookupConstraints(user, input);
     const city = input.city ? normalizeCity(input.city) : user.city;
     const userCoords = resolveCoordinates(user.city, user.lat, user.lng);
     const blockedAllergens = normalizeAllergens([
@@ -498,15 +503,6 @@ export class CommerceService {
       );
     }
 
-    const cart = this.getOrCreateCart(user.id);
-    if (input.constraints) {
-      cart.constraints = this.mergeChatConstraints(
-        user,
-        cart.constraints,
-        input.constraints,
-      );
-    }
-
     const userCoords = resolveCoordinates(user.city, user.lat, user.lng);
     const rawDishes = this.catalog.dishesByRestaurantId.get(restaurant.id) ?? [];
     const maxPrep =
@@ -521,7 +517,7 @@ export class CommerceService {
 
     const queryLower = input.query?.trim().toLowerCase();
     const safeOnly = input.safeOnly ?? false;
-    const constraints = this.getEffectiveConstraints(user, cart);
+    const constraints = this.lookupConstraints(user, input);
 
     const dishes: MenuDishView[] = [];
     for (const dish of rawDishes) {

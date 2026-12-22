@@ -2,13 +2,13 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its own streaming web agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports authenticated cart reads and a standalone Gemini tool-selection check. Chat, the visual interface and the evaluation runner are pending. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie has a single-turn read-only chat endpoint tested with simulated Gemini and local MCP. Live end-to-end chat verification, ordering, the visual interface and evaluations are pending. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 
 1. **Commerce backend:** users, restaurants, dishes, carts, orders and an order-status simulator.
 2. **MCP server (`/mcp`):** Streamable HTTP, per-user bearer token, 8 typed tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-3. **Genie host:** Next.js server routes for health and cart reads via MCP. Streaming chat and the live cart panel are planned.
+3. **Genie host:** Next.js server routes for health, authenticated cart reads and read-only chat via MCP. Streaming chat and the live cart panel are planned.
 
 ## Docs
 
@@ -43,7 +43,7 @@ npx.cmd tsx --env-file=.env src/server/index.ts
 
 See the [shared rules](docs/SPECIFICATION.md#4-shared-rules) for ETA and IST opening hours. `ORDER_STEP_MS` defaults to 60000. The examples below use Bash syntax with `BASE_URL` set to the server origin.
 
-## Genie host (Phases 4.1 and 4.2)
+## Genie host (Phase 4.3)
 
 Install the root dependencies and dataset as above. From the repository root, run these commands in PowerShell.
 
@@ -68,6 +68,14 @@ After installing both packages, set `GEMINI_API_KEY` in the ignored `genie/.env.
 Run `npm.cmd --prefix genie run check:gemini` from the repository root to send one synthetic cart question to Google. This consumes API quota on the configured project. The check passes if Gemini selects `view_cart` with empty arguments from two available tools. It prints token usage and does not execute any tool or send user data. Check project limits in [Google AI Studio](https://aistudio.google.com/rate-limit).
 
 The normal test command uses a simulated Google response. It requires no Gemini credentials or quota.
+
+### Read-only chat
+
+`POST /api/chat` on Genie (port 3001) accepts a Twiggy bearer token and a JSON body with one `message` string of 1 to 1500 characters. For example, `{"message":"What is in my cart?"}`. It returns `reply`, `trace` (tool, validated input and success flag) and `tokens` when available. Each call is independent. Search, menu, cart and tracking are available. No cart edits or ordering are enabled.
+
+The model receives the message and selected tool results, which can include dish details, dietary restrictions and order items. Bearer headers stay with Twiggy. Use synthetic profiles for testing. Deploy the backend with `temporary_filters` support before using filtered lookups on Render.
+
+The default tests simulate Google responses and run real local MCP calls. The separate `check:agent` script requires a production Genie build, consumes Gemini quota and sends sample queries and retrieved data to Google. Only run it with permission to share the test data. It checks a Jeera Rice search and an empty cart using local in-memory Twiggy.
 
 ## Get a test token
 

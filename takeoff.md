@@ -135,3 +135,11 @@ Why: Preserve the Render backend build and verify user isolation before introduc
 ## D-032 | 2026-12-22 17:02 IST | Codex | Proposed
 Decision: Keep the D-029 provider server-only. Validate model selection with an opt-in single-request check and mock the provider during automated tests.
 Why: Verify Gemini access and tool arguments independently of MCP execution and avoid consuming quota during routine testing.
+
+## D-033 | 2026-12-22 17:11 IST | Codex | Proposed
+Decision: Add optional temporary_filters to MCP search and menu, leaving existing defaults intact.
+Why: Genie lookups must respect user restrictions without modifying saved cart preferences.
+
+## D-034 | 2026-12-22 17:17 IST | Codex | Proposed
+Decision: Authenticate through MCP before model calls. Limit read-only turns to four tools and four steps with a 90-second deadline.
+Why: Bound provider use and keep write operations inaccessible until host approval logic exists.

@@ -1,14 +1,16 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-22 17:02 IST by Codex
+**Last updated:** 2026-12-22 17:17 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Phase 4.3 POST /api/chat in Genie supports single-turn search, menu, cart and tracking. Simulated provider with real local MCP passed. No deployment performed.
+- 4.3 backend supports temporary_filters on MCP search/menu. Build, 45 tests and 49 local smoke checks passed. Deploy backend before pointing Genie at Render.
 - 4.2 complete locally. Server-only Google provider in genie/server/gemini.ts. Live minimal request HTTP 200 (6 tokens) and SDK tool proposal view_cart (97 tokens). No MCP tool executed by Gemini. Quota limits unverified.
 - Phase 4.1 complete locally. Independent genie/ Next.js host on port 3001 with GET /api/health and GET /api/cart via MCP view_cart. No deployment changes.
-- Both builds passed, 44 backend tests, 49 local smoke checks and 3 Genie host and 3 offline provider tests passed. No current failures.
+- Both builds passed, 45 backend tests, 49 local smoke checks, 10 Genie host tests and 3 offline provider tests passed. No current failures.
 - GitHub public, created 21 Dec 2026 14:43:47 IST. Confirm brief unlock time. Backend fixes verified on Render following manual deployment.
 - Build and 44 tests passed. During deployment /health returned 502 and smoke received HTML. Recovered on retry with 49/49 live smoke checks and /health 200. No current failing command.
 - Search now exposes dishes[].eta_mins for REST and MCP. Edited previews return CART_CHANGED (409). See docs/SPECIFICATION.md section 6.
@@ -17,10 +19,10 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-4.3 Connect model proposals to the authenticated MCP client in genie/server/twiggy.ts. Start with read-only calls and per-user isolation. Keep placement behind the host approval gate. Get final design guidance before UI coding.
+Obtain explicit permission before live check:agent sends sample questions, catalog results and test cart to Gemini. Verify read-only loop, then 4.4 conversation state and cart edits.
 
 ## Half done
-No partial functions. Agent loop, approval gate and UI pending. Do not print keys. Check project limits in AI Studio before evaluation.
+The read-only agent is local. Live test genie/tests/live-agent.mjs remains unrun because automatic approval review rejected sending retrieved catalog and test cart data to Google. Approval gate, writes and UI pending. Do not print keys. Check project limits in AI Studio before evaluation.
 
 ## Traps to remember
 - Render free tier sleeps after 15 idle minutes (~50s cold start).

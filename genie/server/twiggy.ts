@@ -2,7 +2,7 @@ import 'server-only';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { z } from 'zod';
 
-const cartSchema = z.object({
+export const cartSchema = z.object({
   restaurant_id: z.string().nullable(),
   items: z.array(z.object({
     dish_id: z.string(),
@@ -32,7 +32,11 @@ function mcpEndpoint() {
 
 export class InvalidToken extends Error {}
 
-export async function viewCart(token: string, signal: AbortSignal) {
+export async function withTwiggy<T>(
+  token: string,
+  signal: AbortSignal,
+  run: (client: Client) => Promise<T>,
+) {
   // A transport holds the bearer header. Never reuse it across requests.
   const client = new Client({ name: 'genie', version: '0.1.0' });
   const transport = new StreamableHTTPClientTransport(mcpEndpoint(), {
@@ -49,10 +53,16 @@ export async function viewCart(token: string, signal: AbortSignal) {
   });
   try {
     await client.connect(transport);
-    const result = await client.callTool({ name: 'view_cart', arguments: {} });
-    if (result.isError) throw new Error('Cart unavailable');
-    return cartSchema.parse(result.structuredContent);
+    return await run(client);
   } finally {
     await client.close();
   }
+}
+
+export function viewCart(token: string, signal: AbortSignal) {
+  return withTwiggy(token, signal, async client => {
+    const result = await client.callTool({ name: 'view_cart', arguments: {} });
+    if (result.isError) throw new Error('Cart unavailable');
+    return cartSchema.parse(result.structuredContent);
+  });
 }
