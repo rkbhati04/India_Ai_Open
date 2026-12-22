@@ -119,3 +119,11 @@ Why: The competition emphasizes multi-turn ordering, visible safety checks and c
 ## D-028 | 2026-12-22 14:43 IST | Codex | Proposed
 Decision: Test gemini-helium first against a small set of ordering intents and check free project limits before selecting a model for all 40 evaluations.
 Why: Google lists free-tier function calling. Account quota and performance on the actual tools remain unverified.
+
+## D-029 | 2026-12-22 15:29 IST | Owner | Accepted
+Decision: Use gemini-3.5-flash-lite for Genie, replacing proposed D-028. Keep the free tier. Verify actual project limits during integration.
+Why: Owner selected Flash-Lite to prioritize request capacity.
+
+## D-030 | 2026-12-22 15:29 IST | Owner | Accepted
+Decision: Retain the reference layout with recent chats on the left, ordering conversation in the middle and live cart plus preferences on the right. Use a restrained Indian visual style, warm accents and real food photography. Preview mockups and request final visual guidance before frontend coding.
+Why: Owner approved the layout direction and wants to supply final styling. The mockups use illustrative images only.

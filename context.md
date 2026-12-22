@@ -1,23 +1,23 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-22 14:43 IST by Codex
+**Last updated:** 2026-12-22 15:29 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
-- Local main and origin/main at 2d12508 include 136bef7. GitHub public, created 21 Dec 2026 14:43:47 IST. Confirm brief unlock time. Render served older behavior during the latest check. Active deployment SHA unknown.
-- D-025 and D-026 verified locally with npm.cmd run build, npm.cmd test (44/44), scripts/smoke.ts (49/49, in-memory). Live npm.cmd run smoke again failed 4/49 checks (MCP dish ETA, Jeera Rice cart ETA match, removal invalidation and REST/MCP dish ETA parity).
+- GitHub public, created 21 Dec 2026 14:43:47 IST. Confirm brief unlock time. Backend fixes verified on Render following manual deployment.
+- Build and 44 tests passed. During deployment /health returned 502 and smoke received HTML. Recovered on retry with 49/49 live smoke checks and /health 200. No current failing command.
 - Search now exposes dishes[].eta_mins for REST and MCP. Edited previews return CART_CHANGED (409). See docs/SPECIFICATION.md section 6.
 - Neon verified 120 restaurants and 3000 dishes. One reviewer account created via live signup. Login, profile and hashed token verified in Neon. Keep DEMO_EMAIL and DEMO_PASSWORD in ignored .env only.
 - Official MCP Inspector CLI 2.20.0 listed eight tools and called view_cart. Cursor Agent called view_cart and search_restaurants on the live server. Claude Desktop was not tested.
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Check Render Events for 136bef7. Once deployed, run $env:BASE_URL="https://india-ai-open.onrender.com"; npm.cmd run smoke and verify all 49 checks. Discuss Option B layout and theme before coding. D-027 accepted. Exact Gemini model pending quota and tool tests.
+Review ordering and extra-confirmation mockups with owner. Get final styling guidance before writing frontend code. Use gemini-3.5-flash-lite (D-029). Validate tool calling and project quota during integration.
 
 ## Half done
-Phase 4 discussion only. No implementation started. Latest Render run 45/49. Deployment investigation pending. Cursor previously reproduced the R073 ETA and stale ID issues.
+Phase 4 planning only. Two desktop mockups shown with illustrative imagery. Final styling and real food photographs pending (D-030). No frontend code written.
 
 ## Traps to remember
 - Render free tier sleeps after 15 idle minutes (~50s cold start).
