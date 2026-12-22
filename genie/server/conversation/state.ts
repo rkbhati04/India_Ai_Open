@@ -24,7 +24,7 @@ const constraints = z.object({
   max_eta_mins: z.number().int().positive().optional(),
 });
 const memory = z.object({
-  recommendations: z.array(recommendation).max(10).default([]),
+  recommendations: z.array(recommendation).max(50).default([]),
   constraints: constraints.default({}),
   pending: pending.optional(), lastDishId: id.optional(), cartKey: z.string().optional(),
 });

@@ -22,6 +22,9 @@ export async function POST(request: Request) {
     if (error instanceof InvalidToken) return unauthorized();
     if (error instanceof HistoryError) return Response.json({ error: error.message }, { status: error.status, headers });
     const status = APICallError.isInstance(error) && error.statusCode === 429 ? 429 : 502;
-    return Response.json({ error: 'Genie unavailable' }, { status, headers });
+    const message = status === 429
+      ? 'Genie has reached its request limit. Try Browse menu or wait a moment.'
+      : 'Genie could not complete that request. Try Browse menu. If checking out, check Orders before retrying.';
+    return Response.json({ error: message }, { status, headers });
   }
 }

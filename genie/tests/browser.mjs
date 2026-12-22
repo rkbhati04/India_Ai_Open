@@ -84,3 +84,34 @@ test('account creation, preference editing, sign out and sign in', async () => {
     await browser.close();
   }
 });
+
+test('prices, missing dish and nearby restaurant selection', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    page.setDefaultTimeout(15000);
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.getByLabel('Message Genie').fill('order samosa');
+    await page.getByLabel('Send message').click();
+    await page.getByText(/No matches for "samosa"/).waitFor();
+    await page.getByRole('button', { name: 'Browse menu' }).first().click();
+    await page.getByText('See nearby restaurants').click();
+    const entry = page.locator('.directory button').first();
+    await entry.waitFor();
+    assert.match(await entry.innerText(), /km/);
+    const name = await entry.locator('strong').innerText();
+    await page.screenshot({ path: join(tmpdir(), 'twiggy-nearby.png') });
+    await entry.click();
+    await page.locator('.dish').first().waitFor();
+    assert.equal(await page.locator('h3.restaurantName').innerText(), name);
+    const prices = await page.locator('.dish .row b').allInnerTexts();
+    assert.ok(prices.length && prices.every(p => /^\u20b9[\d,]+$/.test(p)));
+    await page.screenshot({ path: join(tmpdir(), 'twiggy-restaurant.png') });
+    await page.locator('.dish button').first().click();
+    await page.locator('.item').first().waitFor();
+    assert.match(await page.locator('.item').first().innerText(), /\u20b9\d/);
+    assert.doesNotMatch(await page.locator('body').innerText(), /\?\d/);
+  } finally {
+    await browser.close();
+  }
+});

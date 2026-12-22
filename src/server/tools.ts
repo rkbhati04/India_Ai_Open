@@ -129,6 +129,7 @@ export function formatSearch(results: RestaurantSearchResult[]) {
       cuisine: r.restaurant.cuisine,
       rating: r.restaurant.rating,
       eta_mins: r.etaMinutes,
+      distance_km: r.distanceKm,
       dishes: r.matchingDishes.map((d) => ({
         dish_id: d.id,
         name: d.name,
@@ -262,6 +263,7 @@ export function registerTwiggyTools(
             name: z.string(),
             cuisine: z.string(),
             rating: z.number(),
+            distance_km: z.number(),
             eta_mins: z.number(),
             dishes: z.array(
               z.strictObject({

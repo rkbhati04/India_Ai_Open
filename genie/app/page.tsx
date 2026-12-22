@@ -50,8 +50,17 @@ type Item = { dish_id: string; name: string; quantity: number; line_total: numbe
 type Cart = { items: Item[]; total: number; eta_mins: number | null };
 type Order = Cart & { order_id: string; restaurant: string; status: string };
 type Summary = { id: string; title: string; version: number };
-type Turn = { user: string; assistant: string; trace?: { tool: string; ok: boolean }[]; dishes?: Dish[] };
-type Reply = {
+type Restaurant = {
+  restaurant_id: string;
+  name: string;
+  cuisine: string;
+  distance_km?: number;
+  rating: number;
+  eta_mins: number;
+};
+type Directory = { restaurants?: Restaurant[]; sort?: 'distance' | 'eta' };
+type Turn = Directory & { user: string; assistant: string; trace?: { tool: string; ok: boolean }[]; dishes?: Dish[] };
+type Reply = Directory & {
   reply: string;
   trace: NonNullable<Turn['trace']>;
   recommendations: Dish[];
@@ -100,7 +109,10 @@ const photo = (name: string) =>
           : /pulao|rice/i.test(name)
             ? 'biryani'
             : '';
-const money = (n: number) => '?' + n.toLocaleString('en-IN');
+const inr = new Intl.NumberFormat('en-IN', {
+  style: 'currency', currency: 'INR', maximumFractionDigits: 0,
+});
+const money = (n: number) => inr.format(n);
 
 class ApiError extends Error {
   constructor(
@@ -217,7 +229,7 @@ export default function Home() {
     });
   }, []);
   useEffect(() => {
-    if (turns.at(-1)?.dishes?.length && !pending) {
+    if ((turns.at(-1)?.dishes?.length || turns.at(-1)?.restaurants?.length) && !pending) {
       end.current?.parentElement?.querySelector('article:last-of-type')?.scrollIntoView({ block: 'start' });
     } else end.current?.scrollIntoView({ block: 'end' });
   }, [turns, pending]);
@@ -261,10 +273,10 @@ export default function Home() {
     await api('guest', { city: p.city, diet: p.diet, allergens: p.allergens, budget: p.defaultBudget });
     setUser(await api<Profile>('profile'));
   }
-  function send(text: string) {
+  function send(text: string, label?: string) {
     if (busy || !text.trim()) return;
     open();
-    setPending(text);
+    setPending(label ?? text);
     setMessage('');
     void run(async () => {
       if (!user) await guest(defaults);
@@ -279,7 +291,9 @@ export default function Home() {
       setTurns((old) => [
         ...old,
         {
-          user: text,
+          user: label ?? text,
+          restaurants: data.restaurants,
+          sort: data.sort,
           assistant: data.reply,
           trace: data.trace,
           dishes: show ? data.recommendations : undefined,
@@ -580,12 +594,31 @@ export default function Home() {
                         ))}
                       </details>
                     )}
-                    {turn.dishes?.length ? (
+                    {turn.restaurants?.length ? (
+                      <div className="directory">
+                        <h3>Restaurants in {profile.city}</h3>
+                        <p>{turn.sort === 'distance' ? 'Nearest first' : 'Fastest delivery first'} &middot; Open with matching dishes</p>
+                        {turn.restaurants.map(r => (
+                          <button key={r.restaurant_id} disabled={busy}
+                            onClick={() => send('Show menu ' + r.restaurant_id, 'Show menu for ' + r.name)}>
+                            <span>
+                              <strong>{r.name}</strong>
+                              <small>{r.cuisine} &middot; &#9733; {r.rating.toFixed(1)}
+                                {r.distance_km !== undefined && ' / ' + r.distance_km.toFixed(1) + ' km'}
+                                {' / from ' + r.eta_mins + ' min'}</small>
+                            </span>
+                            <span className="link">Menu <ChevronRight /></span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : turn.dishes?.length ? (
                       <>
+                        {new Set(turn.dishes.map(d => d.restaurant)).size === 1 &&
+                          <h3 className="restaurantName">{turn.dishes[0].restaurant}</h3>}
                         <p>
                           {turn.assistant.includes('Which replacement')
                             ? 'Which replacement would you like?'
-                            : 'Here are your matches.'}
+                            : turn.assistant.includes('Which option') ? 'Which option would you like to add?' : 'Here are your matches.'}
                         </p>
                         <div className="results">
                           {turn.dishes.map((d, j) => (
@@ -596,7 +629,7 @@ export default function Home() {
                                   {j + 1}. {d.name}
                                 </strong>
                                 <small>
-                                  {d.restaurant} &middot; {d.eta_mins} min
+                                  <b className="restaurantName">{d.restaurant}</b> &middot; {d.eta_mins} min
                                 </small>
                                 <div className="row">
                                   <b>{money(d.price)}</b>
@@ -767,7 +800,7 @@ export default function Home() {
                 ))}
               </div>
               <button className="primary" disabled={busy} onClick={() => send('Browse menu')}>
-                See nearby dishes <ArrowRight />
+                See nearby restaurants <ArrowRight />
               </button>
             </>
           )}

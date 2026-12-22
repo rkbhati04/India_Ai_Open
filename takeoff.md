@@ -175,3 +175,7 @@ Why: The owner approved frontend implementation.
 ## D-042 | 2026-12-22 23:48 IST | Codex | Proposed
 Decision: Use same-origin HTTP-only sessions, explicit guest interactions backed by the existing test token route, MCP menu shortcuts and order history polling while the panel is open.
 Why: Keep tokens out of browser JavaScript and support a complete menu-to-checkout demo without consuming Gemini quota. Guest sessions start with a vegetarian Bengaluru profile and INR 500 budget. Free-text prompts still use the configured provider.
+
+## D-043 | 2026-12-23 00:37 IST | Codex | Proposed
+Decision: Format prices using Intl INR, show distance-ranked restaurants before menu items, and resolve plain dish requests with MCP search without Gemini.
+Why: A literal question mark corrupted price labels. Flattening search results hid restaurant selection. The old preview returned 502 for order samosa despite a healthy catalog with zero matching dishes. Missing dishes should produce an explicit empty result. Use ETA as a labeled fallback for older servers.

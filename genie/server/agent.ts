@@ -30,6 +30,7 @@ const dish = z.object({ dish_id: z.string(), name: z.string(), price: z.number()
 const searchOutput = z.object({
   restaurants: z.array(z.object({
     restaurant_id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(),
+    distance_km: z.number().optional(), eta_mins: z.number(),
     dishes: z.array(dish.extend({
       eta_mins: z.number(), spice_level: z.number(), veg_type: z.string(), allergens: z.array(z.string()),
     })),
@@ -210,19 +211,52 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
 
     const choices: Choice[] = [];
     // Menu controls use the same safe MCP search and display order as chat.
+    const menuRequest = message.match(/^Show menu (R\d{3})$/i);
+    if (menuRequest) {
+      const args = { restaurant_id: menuRequest[1].toUpperCase(), temporary_filters: true,
+        safe_only: true, constraints: state.constraints, max_price: state.constraints.max_total };
+      const result = await client.callTool({ name: 'get_menu', arguments: args });
+      trace.push({ tool: 'get_menu', input: args, ok: !result.isError });
+      if (result.isError) throw new Error('Menu unavailable');
+      const group = menuGroup(menuOutput.parse(result.structuredContent));
+      state.recommendations = group.dishes
+        .filter(d => d.eta_mins <= (state.constraints.max_eta_mins ?? Infinity))
+        .map(d => ({ ...d, restaurant: group.name, restaurant_id: group.restaurant_id }));
+      return finish(display(state.recommendations) || 'No matching dishes at this restaurant right now.');
+    }
     const browse = message.match(/^Browse menu(?: for (.{1,100}))?$/i);
-    if (browse) {
-      const args = { ...lookup({ query: browse[1] }, state), open_only: true, limit: 8 };
+    // A plain dish request is a lookup, never approval to add or place an order.
+    const order = message.match(/^(?:please\s+)?order\s+(?:me\s+)?(?:(?:an?|some|one|\d+)\s+)?([a-z][a-z -]{0,78}?)(?:\s+please)?[.!]?$/i);
+    const dish = order && !/\b(?:under|without|with|from|below|within|over|status|history|again|and|for|less|more|except|avoid|allergic|budget)\b/i.test(order[1])
+      ? order[1].trim().replace(/samosas$/i, 'samosa') : undefined;
+    if (browse || dish) {
+      const query = dish || browse?.[1];
+      const args = { ...lookup({ query }, state), open_only: true, limit: 50 };
       const result = await client.callTool({ name: 'search_restaurants', arguments: args });
       trace.push({ tool: 'search_restaurants', input: args, ok: !result.isError });
       if (result.isError) throw new Error('Search failed');
       const groups = searchOutput.parse(result.structuredContent).restaurants;
+      if (!query) {
+        state.recommendations = [];
+        const byDistance = groups.every(r => r.distance_km !== undefined);
+        const restaurants = groups.map(({ dishes, ...restaurant }) => restaurant)
+          .sort((a,b) => (byDistance ? a.distance_km! - b.distance_km! : a.eta_mins - b.eta_mins)
+            || b.rating - a.rating);
+        const summary = restaurants.map(r => r.name + ' - ' + r.cuisine + ', ' + r.rating +
+          ' stars, ' + (byDistance ? r.distance_km!.toFixed(1) + ' km, ' : '') + r.eta_mins + ' min');
+        return { ...await finish(summary.join('\n') || 'No open restaurants match your preferences.'),
+          restaurants, sort: byDistance ? 'distance' : 'eta' };
+      }
       const matches = groups.flatMap(r => r.dishes.map(d => ({
         dish_id: d.dish_id, name: d.name, restaurant: r.name, restaurant_id: r.restaurant_id,
         price: d.price, eta_mins: d.eta_mins, spice_level: d.spice_level,
       })));
-      state.recommendations = matches.slice(0, 8);
-      return finish(display(state.recommendations) || 'No matching dishes nearby. Try a different search.');
+      state.recommendations = matches.filter(d => !dish || d.name.toLowerCase().includes(dish.toLowerCase())).slice(0, 8);
+      if (!state.recommendations.length) {
+        return finish('No matches for "' + query + '" at open restaurants with your preferences. Try Browse menu to see available options.');
+      }
+      if (dish) state.pending = { type: 'choice', quantity: 1 };
+      return finish(display(state.recommendations) + (dish ? '\nWhich option would you like to add?' : ''));
     }
     const result = await generateText({
       model: genieModel(),

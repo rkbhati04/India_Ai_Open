@@ -275,3 +275,37 @@ test('browser sessions are HTTP-only and restricted to the same origin and owner
   const logout = await request('logout', {}, cookie);
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/i);
 });
+
+test('plain order requests look up dishes without Gemini or premature checkout', async () => {
+  const h = await user('veg');
+  const before = prompts.length;
+  const samosa = await turn(h, null, 'order samosa');
+  assert.match(samosa.reply, /No matches for "samosa"/);
+  assert.deepEqual(samosa.recommendations, []);
+  const dosa = await turn(h, samosa, 'Order a dosa');
+  assert.ok(dosa.recommendations.length);
+  assert.ok(dosa.recommendations.every(d => /dosa/i.test(d.name)));
+  assert.equal(prompts.length, before);
+  assert.deepEqual((await (await fetch(origin + '/api/cart', { headers: h })).json()).items, []);
+});
+
+test('nearby lists distinct restaurants by distance then opens just the chosen menu', async () => {
+  const h = await user('veg');
+  const list = await turn(h, null, 'Browse menu');
+  assert.equal(list.sort, 'distance');
+  assert.deepEqual(list.recommendations, []);
+  assert.ok(list.restaurants.length > 2);
+  assert.equal(new Set(list.restaurants.map(r => r.restaurant_id)).size, list.restaurants.length);
+  list.restaurants.forEach((r,i) => {
+    assert.ok(r.name && r.cuisine && r.distance_km >= 0);
+    if (i) assert.ok(r.distance_km >= list.restaurants[i-1].distance_km);
+  });
+  const r = list.restaurants[1];
+  const menu = await turn(h, list, 'Show menu ' + r.restaurant_id);
+  assert.ok(menu.recommendations.length);
+  assert.ok(menu.recommendations.every(d => d.restaurant === r.name && d.restaurant_id === r.restaurant_id));
+  assert.equal(menu.trace[0].input.safe_only, true);
+  const last = menu.recommendations.length;
+  const added = await turn(h, menu, 'Add option ' + last);
+  assert.equal(added.trace.at(-1).input.dish_id, menu.recommendations[last-1].dish_id);
+});
