@@ -1,28 +1,20 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-22 11:39 IST by Codex
+**Last updated:** 2026-12-22 11:53 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
-- Backend implemented locally. Earlier deployment at https://india-ai-open.onrender.com predates these fixes. Verify after deploy.
-- 2026-12-22 changes (check git log/status before staging):
-  - REST commerce routes added in `src/server/index.ts` using `runForUser` and zod validation; shared formatters exported from `src/server/tools.ts`.
-  - `scripts/smoke.ts` now checks REST add/preview/place/track/cancel and 401 without token.
-  - Allergen aliases expanded in `src/domain/allergens.ts`; test added in `tests/allergens.test.ts`.
-  - `POST /api/eval/token` rate-limited to 30/min per IP; `trust proxy` set to 1; test in `tests/server.test.ts`.
-  - `getMenu` ETA uses max dish `prep_minutes`; regression test in `tests/commerce.test.ts`.
-- D-021 and D-022 local commerce and API changes verified by build, 42 tests and 44 in-memory smoke checks. No live or Neon run this session.
-- Previous session reported 404 for new REST routes on Render. Current live status unverified.
-- Commerce commit 8f394aa and API commit e715a7e seen locally. D-021 requires fresh previews after rollout. D-022 adds strict schemas, spice filters and tracking details. README, architecture, spec and plan aligned with local behavior.
-- Pending checklist items include reviewer demo accounts and external MCP client verification.
+- Backend live at https://india-ai-open.onrender.com. Local origin/main at ccb6cd3. D-017 through D-022 implemented.
+- Build passed, 42/42 tests passed. During deployment 20 smoke checks failed, including HTTP 404 on /api/cart. After rollout all 44 live checks passed.
+- Neon verified 120 restaurants and 3000 dishes. One reviewer account created via live signup. Login, profile and hashed token verified in Neon. Keep DEMO_EMAIL and DEMO_PASSWORD in ignored .env only.
+- Official MCP Inspector CLI 2.20.0 listed all eight public tools and called view_cart with an isolated eval token. Node 22.14 emitted an engine warning. Cursor and Claude Desktop remain unverified.
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-1. Owner reviews remaining allergen, test and documentation changes, commits and pushes. Wait for Render deploy.
-2. Rerun live smoke: `$env:BASE_URL="https://india-ai-open.onrender.com"; npm.cmd run smoke`; expect `ALL PASSED`.
-3. Continue with Phase 4 (Genie web app + agent loop + host approval gate).
+1. Guide owner through a desktop MCP check if desired. Verify tools/list and view_cart with a fresh eval token.
+2. On owner request, begin Phase 4 (Genie web app, agent loop and host approval gate).
 
 ## Half done
 Nothing.

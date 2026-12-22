@@ -10,7 +10,7 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] Schema and idempotent seed (120 restaurants, 3,000 dishes, IDs unchanged).
 - [x] Allergen normalisation, with tests.
 - [x] Signup, login, profile, `/api/eval/token`, hashed tokens.
-- [ ] Seeded demo accounts for reviewers.
+- [x] One live reviewer account provisioned via signup. Login and profile verified. Credentials are stored privately.
 - [x] Per-user isolation tests.
 
 ## Phase 2: Walking skeleton, deployed
@@ -19,7 +19,7 @@ Rule for every phase: a guardrail is done only when its test passes.
 
 ## Phase 3: Commerce and remaining tools (M2, M3, M5)
 - [x] Commerce REST API (spec section 5), verified locally.
-- [ ] Verify updated REST and MCP smoke checks on Render after deployment.
+- [x] Render passed all 44 REST and MCP smoke checks on 2026-12-22. Inspector CLI listed eight tools and called `view_cart`.
 - [x] Search with filters and ETA.
 - [x] Cart edits, cart constraints.
 - [x] Preview and atomic place; high-value and budget approvals.

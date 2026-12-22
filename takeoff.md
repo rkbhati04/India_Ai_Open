@@ -95,3 +95,7 @@ Why: Prevent stale approvals, reduce order ID collision risk and implement D-009
 ## D-022 | 2026-12-22 11:37 IST | Codex | Proposed
 Decision: Return timeline and line items on REST and MCP tracking. Support min_spice and the older min_spice_level spelling, including zero. Reject unknown fields and conflicting diet inputs. Mark constraint-writing tools as mutable.
 Why: Previously an unsupported argument could silently change a cart, documented spice filters were ignored and tracking omitted order details.
+
+## D-023 | 2026-12-22 11:53 IST | Owner | Accepted
+Decision: Create one live reviewer account and store its generated credentials only in the ignored local .env file.
+Why: Neon had no email-based accounts. Live signup, login, profile and token persistence were verified. External client checks use separate eval users.
