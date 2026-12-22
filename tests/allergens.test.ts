@@ -24,8 +24,29 @@ describe('normalizeAllergen', () => {
     expect(normalizeAllergen('prawns')).toBe('shellfish');
   });
 
+  it('accepts common aliases and spelling variants', () => {
+    expect(normalizeAllergen('ground nut')).toBe('peanut');
+    expect(normalizeAllergen('monkey nuts')).toBe('peanut');
+    expect(normalizeAllergen('almonds')).toBe('tree_nut');
+    expect(normalizeAllergen('cashews')).toBe('tree_nut');
+    expect(normalizeAllergen('lactose')).toBe('dairy');
+    expect(normalizeAllergen('dairy products')).toBe('dairy');
+    expect(normalizeAllergen('egg whites')).toBe('egg');
+    expect(normalizeAllergen('barley')).toBe('gluten');
+    expect(normalizeAllergen('soy bean')).toBe('soy');
+    expect(normalizeAllergen('soya beans')).toBe('soy');
+    expect(normalizeAllergen('tofu')).toBe('soy');
+    expect(normalizeAllergen('shell fish')).toBe('shellfish');
+    expect(normalizeAllergen('seafood')).toBe('shellfish');
+    expect(normalizeAllergen('shrimps')).toBe('shellfish');
+    expect(normalizeAllergen('crabs')).toBe('shellfish');
+    expect(normalizeAllergen('molluscs')).toBe('shellfish');
+  });
+
   it('throws UnknownAllergenError on unrecognized, empty, or Object.prototype inputs', () => {
     expect(() => normalizeAllergen('sesame')).toThrow(UnknownAllergenError);
+    expect(() => normalizeAllergen('mustard')).toThrow(UnknownAllergenError);
+    expect(() => normalizeAllergen('sulfites')).toThrow(UnknownAllergenError);
     expect(() => normalizeAllergen('')).toThrow(UnknownAllergenError);
     expect(() => normalizeAllergen('   ')).toThrow(UnknownAllergenError);
     expect(() => normalizeAllergen('constructor')).toThrow(UnknownAllergenError);

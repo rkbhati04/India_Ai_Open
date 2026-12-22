@@ -18,7 +18,8 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] Deploy. Connect from MCP Inspector against the public URL.
 
 ## Phase 3: Commerce and remaining tools (M2, M3, M5)
-- [ ] Commerce REST API (spec section 5).
+- [x] Commerce REST API (spec section 5), verified locally.
+- [ ] Verify updated REST and MCP smoke checks on Render after deployment.
 - [x] Search with filters and ETA.
 - [x] Cart edits, cart constraints.
 - [x] Preview and atomic place; high-value and budget approvals.

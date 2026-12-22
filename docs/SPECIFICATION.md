@@ -15,7 +15,7 @@
 
 ## 2. Stack
 
-TypeScript throughout: Next.js (Genie), Node with MCP TypeScript SDK v2 (backend and `/mcp`), Postgres with Drizzle or Prisma, Vercel AI SDK for the agent, any tool-calling LLM.
+The backend uses TypeScript, Node.js, Express, MCP TypeScript SDK v2, Zod and PostgreSQL via `pg`. Genie is planned around Next.js and the Vercel AI SDK. The model provider is still open.
 
 ## 3. Data model
 
@@ -39,27 +39,27 @@ TypeScript throughout: Next.js (Genie), Node with MCP TypeScript SDK v2 (backend
 | `price`, `rating` | rupees; dish rating |
 | `prep_minutes` | 10 to 30; **per dish**, restaurants have none |
 
-**Application tables**
+**Application tables** (D-014, see `db/schema.sql`)
 
-| Table | Key fields |
+| Table | Storage |
 |---|---|
-| `users` | email, password_hash (both null for eval users), city, address, lat, lng, diet, allergens, default_budget, is_eval |
-| `api_tokens` | user_id, token_hash, expires_at |
-| `carts` | user_id (unique), restaurant_id, excluded_allergens, diet_override, max_total, max_eta_mins |
-| `cart_items` | cart_id, dish_id, quantity, unit_price |
-| `order_confirmations` | id, user_id, cart_hash, total, address, lat, lng, expires_at (+5 min), used |
-| `orders` | id, user_id, restaurant_id, confirmation_id (unique), items_json, total, address, eta_minutes, created_at, cancelled_at |
+| `users` | ID, email and password hash plus a JSONB profile containing city, address, optional coordinates, diet, allergens, default budget and eval status. Eval accounts have null credentials. |
+| `api_tokens` | Token hash, user ID and expiry (30 days). |
+| `carts` | One row per user. JSONB holds restaurant ID, dish quantities and chat constraints. Prices come from the catalog. |
+| `order_confirmations` | ID, user ID and JSONB containing the cart hash, totals, ETA, delivery details, approval requirements, expiry and used flag. |
+| `orders` | ID, user ID and JSONB containing restaurant, line items, total, ETA, delivery details and timestamps. |
 
-`cart_hash` covers dish IDs, quantities, unit prices, total and address.
+The cart hash covers restaurant, dish IDs, quantities, prices, total, address, coordinates, diet, allergens, profile budget and chat limits. A changed hash or ETA requires a new preview. The confirmation expires at five minutes. A per-user transaction lock serializes placement and confirmation consumption.
 
 ## 4. Shared rules
 
 - **Allergen normalisation:** lowercase, then map variants (`peanuts`→`peanut`, `nuts`/`tree nuts`→`tree_nut` (`nuts` also adds `peanut`), `milk`→`dairy`, `wheat`→`gluten`, `eggs`→`egg`, `soya`→`soy`). Unknown values are rejected, never ignored.
 - **Total:** sum of price × quantity. The dataset defines no taxes or delivery fee.
-- **ETA:** `max(prep_minutes of items) + ceil(haversine_km × 3)`. The 3 min/km speed is our assumption; keep it configurable.
+- **ETA:** `max(prep_minutes of items) + ceil(haversine_km × 3)`. The 3 min/km speed is our assumption; set `MINUTES_PER_KM` to override it.
 - **Coordinates:** users without one use the centroid of their city's restaurants.
-- **Opening hours:** `is_open` is always enforced. `open_hours` is shown as a warning, and enforcement is a config flag, **off by default**, so grading does not fail by time of day. When on, use IST.
+- **Opening hours:** `is_open` is always enforced. `open_hours` is shown as a warning, and enforcement is a config flag, **off by default**, so grading does not fail by time of day. Preview warns outside the listed hours. `ENFORCE_OPEN_HOURS=true` enforces IST hours from opening inclusive to closing exclusive, including overnight ranges.
 - **Cart constraints:** chat constraints are stored on the cart. Extra allergens and stricter diet can only tighten the profile and last until the cart is cleared or ordered. `max_total` and `max_eta_mins` can be replaced.
+- **Budget approval:** needed when the total exceeds the lower of `max_total` and the profile budget.
 
 ## 5. REST API
 
@@ -77,7 +77,7 @@ All except signup, login and eval token need a bearer token. They call the same 
 
 ## 6. MCP tools
 
-All tools: strict input and output schemas, structured errors (`code`, `message`), read-only and destructive annotations.
+All tools use strict schemas. Service errors contain `code` and `message`. The MCP SDK handles schema validation errors. Search, menu and cart views can persist constraints, so only tracking is marked read-only.
 
 `constraints` = `{exclude_allergens?, diet?, max_total?, max_eta_mins?}`, accepted by the first four tools below.
 
@@ -91,6 +91,8 @@ All tools: strict input and output schemas, structured errors (`code`, `message`
 | `place_order` | `confirmation_id`, `high_value_confirmed?`, `over_budget_confirmed?` | `order_id`, status, total, ETA |
 | `track_order` | `order_id` | status, ETA, timeline, items |
 | `cancel_order` | `order_id`, `reason?` | `CANCELLED`, or error if too late |
+
+Spice levels range from 0 through 5. Search and menu accept `min_spice`, its legacy alias `min_spice_level` and `max_spice_level`. `min_spice` takes precedence. Conflicting top-level and nested diets are rejected. Tracking returns `timeline` entries with `status` and `at`, plus the same line-item fields as the cart.
 
 Adding from a second restaurant fails unless `replace_cart` is true.
 

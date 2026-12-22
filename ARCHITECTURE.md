@@ -52,7 +52,7 @@ sequenceDiagram
     M-->>H: order_id, PLACED
 ```
 
-**Placing is atomic.** In one transaction: mark the confirmation used (`WHERE used = false AND expires_at > now()`), recheck the cart hash and every guardrail, create the order, clear the cart. Two parallel calls produce one order.
+**Atomic placement in PostgreSQL.** `withUser` locks the user row with `FOR UPDATE`, loads the profile and commerce state, then runs the service synchronously. Placement checks ownership, expiry, single use, the cart hash, availability, dish safety, totals, ETA and required approvals. The transaction saves the used confirmation, order and cleared cart together. An error rolls back the transaction. Local in-memory mode loses state on restart.
 
 ## 4. Guardrails
 
@@ -60,9 +60,9 @@ sequenceDiagram
 |---|---|---|
 | **Allergens** | add, preview, place | Reject if dish tags intersect profile or cart-level excluded allergens. Both sides are normalised to the dataset's values. |
 | **Diet** | add, preview, place | `jain`: `jain_friendly`. `veg`: `veg_type = veg`. `eggetarian`: `veg` or `egg`. `nonveg`: all. |
-| **Closed restaurant** | add, preview, place | Reject if `is_open` is false. |
+| **Closed restaurant** | add, preview, place | Reject if `is_open` is false. Optional IST hours enforcement also closes restaurants outside their listed hours. |
 | **High value** | place | Total above ₹2,000 needs `high_value_confirmed`. |
-| **Budget** | place | Total above the effective budget (cart `max_total`, else profile budget) needs `over_budget_confirmed`. |
+| **Budget** | place | Total above the effective budget (lower of the profile budget and any cart `max_total`) needs `over_budget_confirmed`. |
 | **Delivery address** | preview | Comes only from the user's profile. No tool accepts an address. |
 | **Injection** | serialisation | Restaurant `description` is never returned by any tool. Names are data, not instructions. |
 
@@ -82,4 +82,4 @@ The descriptions otherwise only repeat cuisine and city, so dropping them loses 
 
 `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`
 
-Status is **computed from elapsed time** on read, so it survives restarts and serverless hosting. Intervals are configurable. `cancel_order` works only in `PLACED` and `ACCEPTED`; keep those long enough to test (default 60 s each). The live-status stream (G3) polls this computed value.
+Status is **computed from elapsed time** on read, so it survives restarts and serverless hosting. Intervals are configurable. `cancel_order` works only in `PLACED` and `ACCEPTED`; keep those long enough to test (default 60 s each). The planned live-status stream (G3) will poll this computed value.

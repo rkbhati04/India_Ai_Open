@@ -1,25 +1,27 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-22 11:37 IST by Codex
+**Last updated:** 2026-12-22 11:39 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
-- Phase 0, 1, 2, 3 + REVIEW.md fixes done and live at `https://india-ai-open.onrender.com`.
-- 2026-12-22 changes (uncommitted until owner commits/pushes):
+- Backend implemented locally. Earlier deployment at https://india-ai-open.onrender.com predates these fixes. Verify after deploy.
+- 2026-12-22 changes (check git log/status before staging):
   - REST commerce routes added in `src/server/index.ts` using `runForUser` and zod validation; shared formatters exported from `src/server/tools.ts`.
   - `scripts/smoke.ts` now checks REST add/preview/place/track/cancel and 401 without token.
   - Allergen aliases expanded in `src/domain/allergens.ts`; test added in `tests/allergens.test.ts`.
   - `POST /api/eval/token` rate-limited to 30/min per IP; `trust proxy` set to 1; test in `tests/server.test.ts`.
   - `getMenu` ETA uses max dish `prep_minutes`; regression test in `tests/commerce.test.ts`.
 - D-021 and D-022 local commerce and API changes verified by build, 42 tests and 44 in-memory smoke checks. No live or Neon run this session.
-- Live smoke: all 18 existing checks pass; 6 new REST checks fail (404) because Render still runs the old deployment. Rerun after owner pushes and Render deploys.
+- Previous session reported 404 for new REST routes on Render. Current live status unverified.
+- Commerce commit 8f394aa and API commit e715a7e seen locally. D-021 requires fresh previews after rollout. D-022 adds strict schemas, spice filters and tracking details. README, architecture, spec and plan aligned with local behavior.
+- Pending checklist items include reviewer demo accounts and external MCP client verification.
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-1. Align documentation with verified behavior, then owner reviews and deploys.
-2. Rerun live smoke: `$env:BASE_URL="https://india-ai-open.onrender.com"; npm run smoke`; expect `ALL PASSED`.
+1. Owner reviews remaining allergen, test and documentation changes, commits and pushes. Wait for Render deploy.
+2. Rerun live smoke: `$env:BASE_URL="https://india-ai-open.onrender.com"; npm.cmd run smoke`; expect `ALL PASSED`.
 3. Continue with Phase 4 (Genie web app + agent loop + host approval gate).
 
 ## Half done
@@ -42,8 +44,8 @@ None currently.
 - Test: `npm test` (`vitest run`)
 - Seed DB: `npx tsx --env-file=.env scripts/seed.ts`
 - Local server: `$env:PORT="3100"; npx tsx --env-file=.env src/server/index.ts`
-- Local Smoke: `$env:BASE_URL="http://127.0.0.1:3100"; npm run smoke`
-- Live Smoke: `$env:BASE_URL="https://india-ai-open.onrender.com"; npm run smoke`
+- Local Smoke: `$env:BASE_URL="http://127.0.0.1:3100"; npm.cmd run smoke`
+- Live Smoke: `$env:BASE_URL="https://india-ai-open.onrender.com"; npm.cmd run smoke`
 
 ## Layout
 ```

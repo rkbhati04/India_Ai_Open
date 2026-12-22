@@ -2,19 +2,46 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its own streaming web agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** design complete, not yet implemented. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie and the evaluation runner are pending. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 
 1. **Commerce backend:** users, restaurants, dishes, carts, orders and an order-status simulator.
 2. **MCP server (`/mcp`):** Streamable HTTP, per-user bearer token, 8 typed tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-3. **Genie web app:** streaming chat, visible tool calls, live cart panel.
+3. **Genie web app (planned):** streaming chat, visible tool calls, live cart panel.
 
 ## Docs
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, trust model, confirmation flow, guardrails.
 - [docs/SPECIFICATION.md](docs/SPECIFICATION.md): data model, API and tool contracts, evals.
 - [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md): phases and checklists.
+
+## Local setup
+
+Use Node.js 22 and extract the [dataset](#dataset) into `dataset/twiggy_genie_v1/` so that `restaurants.json` and `dishes.json` are directly inside that folder.
+
+```powershell
+npm.cmd ci
+npm.cmd run build
+npm.cmd test
+npx.cmd tsx src/server/index.ts
+```
+
+With `DATABASE_URL` unset the server runs in memory. In another PowerShell terminal, run the smoke checks against that local server. The checks create evaluation accounts and simulated orders.
+
+```powershell
+$env:BASE_URL = "http://127.0.0.1:3000"
+npm.cmd run smoke
+```
+
+For persistent storage, set `DATABASE_URL` in a private `.env` using `.env.example` as a guide. The seed command creates tables and upserts the catalog in the selected database. Run it once before starting the database-backed server.
+
+```powershell
+npx.cmd tsx --env-file=.env scripts/seed.ts
+npx.cmd tsx --env-file=.env src/server/index.ts
+```
+
+See the [shared rules](docs/SPECIFICATION.md#4-shared-rules) for ETA and IST opening hours. `ORDER_STEP_MS` defaults to 60000. The examples below use Bash syntax with `BASE_URL` set to the server origin.
 
 ## Get a test token
 
