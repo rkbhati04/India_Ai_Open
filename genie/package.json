@@ -9,6 +9,8 @@
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
+    "eval": "node --import tsx evals/run.mjs",
+    "eval:live": "node --import tsx --env-file-if-exists=.env.local evals/run.mjs --live",
     "check:agent": "node --import tsx --env-file-if-exists=.env.local --test tests/live-agent.mjs",
     "test": "node --conditions=react-server --import tsx --test tests/gemini.mjs tests/references.mjs && node --import tsx --test tests/host.mjs tests/checkout.mjs",
     "check:gemini": "node --conditions=react-server --import tsx --env-file-if-exists=.env.local scripts/check-gemini.ts"
@@ -27,6 +29,7 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@types/node": "^22.10.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",

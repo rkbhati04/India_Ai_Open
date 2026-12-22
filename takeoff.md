@@ -183,3 +183,11 @@ Why: A literal question mark corrupted price labels. Flattening search results h
 ## D-044 | 2026-12-23 00:49 IST | Codex | Proposed
 Decision: Retain up to five earlier numbered lists alongside the current recommendations. Resolve cross-menu references before invoking Gemini. Show explicit replace and keep actions.
 Why: The Sweet Corner 85 and Desi Cafe 55 replay lost item 23 when the second menu replaced the first. Keeping IDs in display order preserves the selected variant and lets the user decide whether to clear the cart.
+
+## D-045 | 2026-12-23 01:14 IST | Owner | Accepted
+Decision: Run the 40 synthetic competition cases against the existing free Gemini tier, using local users and orders. Stop on quota errors.
+Why: Validate features together without consuming paid services or writing evaluation data to Neon.
+
+## D-046 | 2026-12-23 01:14 IST | Codex | Proposed
+Decision: Separate simulated-model regression checks from Gemini measurements. Use disposable PostgreSQL via PGlite, state reads after each turn and actual MCP call counts.
+Why: The initial pilot exposed lost quantities despite successful tool responses. Missing catalog coverage should be visible.

@@ -1,11 +1,12 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 00:49 IST by Codex
+**Last updated:** 2026-12-23 01:14 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Phase 5 in progress. PGlite isolated evaluation through Next + Twiggy + MCP. First 25 offline pilot found incorrect cart quantity for cases 8 and 22. Case 5 has no Paneer Biryani in Pune. Next fix serving quantity, validate full run and separate unreachable branches.
 - Cross-menu fix on 883c08c. Use http://localhost:3102 with existing in-memory backend 127.0.0.1:3100. Old 3101 frontend is stale. No deployment.
 - Verified Sweet Corner 85 item 23 after Desi Cafe 55 item 17, keep/replace buttons and typed confirmations. Tested recovery on simulated old history. Store up to five earlier lists plus current per chat.
 - INR formatting via Intl. Plain dish orders use MCP search. No samosa in catalog, so no match is expected. Browse lists nearby restaurants then opens their safe menu. New preview returned 18 eligible restaurants for Bengaluru veg.

@@ -7,7 +7,7 @@ import * as z from 'zod/v4';
 import { loadCatalog } from '../data/loader.js';
 import { DbAuthService } from '../db/auth.js';
 import { loadCatalogFromDb } from '../db/catalog.js';
-import { createPool } from '../db/pool.js';
+import { createPool, type PoolLike } from '../db/pool.js';
 import { withUser } from '../db/store.js';
 import { UnknownAllergenError } from '../domain/allergens.js';
 import { UnsupportedCityError } from '../domain/cities.js';
@@ -140,7 +140,7 @@ function handleApiError(res: Response, err: unknown): void {
   res.status(500).json({ error: 'Internal server error' });
 }
 
-export async function createApp() {
+export async function createApp(testPool?: PoolLike) {
   const databaseUrl = process.env.DATABASE_URL?.trim();
   let conversations = new ConversationStore();
   let lookupToken: (token: string | undefined) => Promise<UserProfile | null>;
@@ -150,8 +150,8 @@ export async function createApp() {
   let updateProfileFn: (userId: string, patch: z.infer<typeof ProfilePatchBodySchema>) => Promise<UserProfile>;
   let runForUser: RunUserOp;
 
-  if (databaseUrl) {
-    const pool = createPool(databaseUrl);
+  if (testPool || databaseUrl) {
+    const pool = testPool ?? createPool(databaseUrl);
     conversations = new ConversationStore(pool);
     const catalog = await loadCatalogFromDb(pool);
     const dbAuth = new DbAuthService(pool);
