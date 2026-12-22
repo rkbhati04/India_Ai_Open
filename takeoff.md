@@ -99,3 +99,15 @@ Why: Previously an unsupported argument could silently change a cart, documented
 ## D-023 | 2026-12-22 11:53 IST | Owner | Accepted
 Decision: Create one live reviewer account and store its generated credentials only in the ignored local .env file.
 Why: Neon had no email-based accounts. Live signup, login, profile and token persistence were verified. External client checks use separate eval users.
+
+## D-024 | 2026-12-22 11:55 IST | Owner | Accepted
+Decision: Use Cursor for the hands-on external desktop MCP check.
+Why: Owner selected Cursor after MCP Inspector verified the live server. Desktop verification remains pending.
+
+## D-025 | 2026-12-22 12:55 IST | Codex | Proposed
+Decision: Return eta_mins on each REST and MCP search dish. Keep the restaurant estimate as the minimum among displayed matches.
+Why: R073 Jeera Rice takes 37 minutes, while restaurant search previously exposed only a 27-minute estimate. Clients need the single-dish ETA.
+
+## D-026 | 2026-12-22 12:55 IST | Codex | Proposed
+Decision: Store invalidatedByCartEdit separately in confirmation JSONB and return CART_CHANGED after edits. Reserve CONFIRMATION_USED for consumed previews going forward.
+Why: An edit should never imply placement or allow a restored cart to reuse a stale preview. Legacy used flags remain blocked.

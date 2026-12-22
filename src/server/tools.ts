@@ -10,6 +10,7 @@ import {
   CommerceError,
   type CommerceService,
   type Order,
+  type RestaurantSearchResult,
 } from '../services/commerce.js';
 
 export type RunUserOp = <T>(
@@ -85,6 +86,27 @@ function formatItems(items: Order['items']) {
   }));
 }
 
+export function formatSearch(results: RestaurantSearchResult[]) {
+  return {
+    restaurants: results.map((r) => ({
+      restaurant_id: r.restaurant.id,
+      name: r.restaurant.name,
+      cuisine: r.restaurant.cuisine,
+      rating: r.restaurant.rating,
+      eta_mins: r.etaMinutes,
+      dishes: r.matchingDishes.map((d) => ({
+        dish_id: d.id,
+        name: d.name,
+        price: d.price,
+        veg_type: d.veg_type,
+        spice_level: d.spice_level,
+        eta_mins: d.etaMinutes,
+        allergens: [...d.allergens],
+      })),
+    })),
+  };
+}
+
 export function formatTracking(order: Order) {
   return { ...formatOrder(order), items: formatItems(order.items), timeline: [...order.history] };
 }
@@ -157,7 +179,7 @@ export function registerTwiggyTools(
     'search_restaurants',
     {
       description:
-        'Search open restaurants and safe matching dishes in your city with filters.',
+        'Search open restaurants and safe matching dishes in your city. Quote the dish-specific eta_mins. Restaurant eta_mins is the fastest displayed dish.',
       inputSchema: z.strictObject({
         query: z.string().optional(),
         cuisine: z.string().optional(),
@@ -187,6 +209,7 @@ export function registerTwiggyTools(
                 price: z.number(),
                 veg_type: z.string(),
                 spice_level: z.number(),
+                eta_mins: z.number().describe("Delivery time in minutes for this dish alone."),
                 allergens: z.array(z.string()),
               }),
             ),
@@ -212,23 +235,7 @@ export function registerTwiggyTools(
           }),
         );
 
-        return okResult({
-          restaurants: results.map((r) => ({
-            restaurant_id: r.restaurant.id,
-            name: r.restaurant.name,
-            cuisine: r.restaurant.cuisine,
-            rating: r.restaurant.rating,
-            eta_mins: r.etaMinutes,
-            dishes: r.matchingDishes.map((d) => ({
-              dish_id: d.id,
-              name: d.name,
-              price: d.price,
-              veg_type: d.veg_type,
-              spice_level: d.spice_level,
-              allergens: [...d.allergens],
-            })),
-          })),
-        });
+        return okResult(formatSearch(results));
       } catch (err) {
         return errorResult(err);
       }

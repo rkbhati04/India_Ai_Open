@@ -29,6 +29,47 @@ describe('CommerceService', () => {
     return { auth, commerce, vegUser, otherUser };
   }
 
+  it('returns the single-dish cart ETA for each displayed match including R073 Jeera Rice', () => {
+    const { commerce, vegUser } = setup();
+    const results = commerce.searchRestaurants(vegUser, { maxPrice: 300, limit: 20 });
+    const cafe = results.find(r => r.restaurant.id === 'R073')!;
+    const rice = cafe.matchingDishes.find(d => d.name === 'Jeera Rice' && d.price === 272)!;
+    expect(rice.etaMinutes).toBe(37);
+    for (const result of results) {
+      expect(result.etaMinutes).toBe(Math.min(...result.matchingDishes.map(d => d.etaMinutes)));
+      for (const dish of result.matchingDishes) {
+        const cart = commerce.addToCart(vegUser, { dishId: dish.id, mode: 'set', quantity: 1 });
+        expect(dish.etaMinutes).toBe(cart.etaMinutes);
+        commerce.addToCart(vegUser, { dishId: dish.id, mode: 'set', quantity: 0 });
+      }
+    }
+  });
+
+  it('distinguishes invalidation from use even after restoring quantities and reloading state', () => {
+    const { commerce, vegUser: user, otherUser } = setup();
+    const set = (quantity: number) => commerce.addToCart(user, { dishId: 'D0001', mode: 'set', quantity });
+    set(8);
+    const old = commerce.previewOrder(user);
+    set(1);
+    const removed = commerce.previewOrder(user);
+    set(0);
+    set(8);
+    commerce.hydrate(user.id, JSON.parse(JSON.stringify(commerce.exportState(user.id))));
+    const approvals = { highValueConfirmed: true, overBudgetConfirmed: true };
+    for (const { confirmationId } of [old, removed]) {
+      expect(() => commerce.placeOrder(otherUser, { confirmationId })).toThrowError(
+        expect.objectContaining({ code: 'INVALID_CONFIRMATION' }));
+      expect(() => commerce.placeOrder(user, { confirmationId, ...approvals })).toThrowError(
+        expect.objectContaining({ code: 'CART_CHANGED', statusCode: 409 }));
+    }
+    expect(commerce.listOrders(user)).toHaveLength(0);
+    const fresh = commerce.previewOrder(user);
+    commerce.placeOrder(user, { confirmationId: fresh.confirmationId, ...approvals });
+    set(1);
+    expect(() => commerce.placeOrder(user, { confirmationId: fresh.confirmationId })).toThrowError(
+      expect.objectContaining({ code: 'CONFIRMATION_USED' }));
+  });
+
   it('searches open restaurants in user city without leaking descriptions', () => {
     const { commerce, vegUser } = setup();
     const results = commerce.searchRestaurants(vegUser, {
@@ -407,7 +448,8 @@ describe('CommerceService', () => {
     commerce.addToCart(user, { dishId: 'D0001', constraints: { diet: 'veg' } });
     const { confirmationId } = commerce.previewOrder(user);
     commerce.addToCart(user, { dishId: 'D0001' });
-    expect(() => commerce.placeOrder(user, { confirmationId })).toThrow();
+    expect(() => commerce.placeOrder(user, { confirmationId })).toThrowError(
+      expect.objectContaining({ code: 'CART_CHANGED' }));
     const cart = commerce.addToCart(user, { dishId: 'D0001', mode: 'set', quantity: 0 });
     expect(cart.constraints.diet).toBe('nonveg');
   });

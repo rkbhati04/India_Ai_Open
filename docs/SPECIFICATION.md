@@ -46,7 +46,7 @@ The backend uses TypeScript, Node.js, Express, MCP TypeScript SDK v2, Zod and Po
 | `users` | ID, email and password hash plus a JSONB profile containing city, address, optional coordinates, diet, allergens, default budget and eval status. Eval accounts have null credentials. |
 | `api_tokens` | Token hash, user ID and expiry (30 days). |
 | `carts` | One row per user. JSONB holds restaurant ID, dish quantities and chat constraints. Prices come from the catalog. |
-| `order_confirmations` | ID, user ID and JSONB containing the cart hash, totals, ETA, delivery details, approval requirements, expiry and used flag. |
+| `order_confirmations` | ID, user ID and JSONB containing the cart hash, totals, ETA, delivery details, approval requirements, expiry, used flag and optional `invalidatedByCartEdit` flag. |
 | `orders` | ID, user ID and JSONB containing restaurant, line items, total, ETA, delivery details and timestamps. |
 
 The cart hash covers restaurant, dish IDs, quantities, prices, total, address, coordinates, diet, allergens, profile budget and chat limits. A changed hash or ETA requires a new preview. The confirmation expires at five minutes. A per-user transaction lock serializes placement and confirmation consumption.
@@ -95,6 +95,29 @@ All tools use strict schemas. Service errors contain `code` and `message`. The M
 Spice levels range from 0 through 5. Search and menu accept `min_spice`, its legacy alias `min_spice_level` and `max_spice_level`. `min_spice` takes precedence. Conflicting top-level and nested diets are rejected. Tracking returns `timeline` entries with `status` and `at`, plus the same line-item fields as the cart.
 
 Adding from a second restaurant fails unless `replace_cart` is true.
+
+### Search delivery estimates
+
+`GET /api/restaurants` and `search_restaurants` return two levels of `eta_mins`.
+
+- `restaurants[].dishes[].eta_mins` is the delivery estimate for that dish alone. Use it when recommending a dish. Apply `max_eta_mins` to each dish before ranking.
+- `restaurants[].eta_mins` is the minimum among the dishes actually displayed for that restaurant. Label it as a starting estimate. A faster dish outside the top five no longer affects this value.
+- For a mixed cart, use the cart ETA. It uses the slowest preparation time plus travel once.
+
+**Regression example.** For a vegetarian Bengaluru city-centre user excluding peanuts, search with `max_price=300` at the default travel speed. Tadka Cafe 73 (`R073`) previously showed 27 minutes beside the results. The INR 272 Jeera Rice takes 37 minutes. Its dish estimate and single-item cart must both show 37 minutes. A 30-minute filter excludes that dish.
+
+### Confirmation errors
+
+`POST /api/orders` returns the code in `code` and the explanation in `error`. MCP `place_order` returns `isError: true` with a JSON text payload containing `code` and `message`.
+
+| Code | REST status | Meaning and recovery |
+|---|---|---|
+| `CART_CHANGED` | 409 | The cart was edited or the preview no longer matches. Preview again and obtain fresh approval. |
+| `CONFIRMATION_USED` | 400 | This ID already placed an order. Check the original result before starting another order. |
+| `CONFIRMATION_EXPIRED` | 400 | An unused preview reached its five-minute expiry. Preview again. |
+| `INVALID_CONFIRMATION` | 403 | The ID is unknown or belongs to another user. |
+
+**Regression example.** Preview eight Jeera Rice (INR 2,176), then change to one (INR 272). Submitting the old ID returns `CART_CHANGED`. Restoring eight portions or sending both approval flags cannot revive it. A failed approval check alone leaves the preview available until an edit, successful placement or expiry.
 
 ## 7. Genie behaviour
 

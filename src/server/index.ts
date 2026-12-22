@@ -18,6 +18,7 @@ import {
   formatCart,
   formatOrder,
   formatTracking,
+  formatSearch,
   mapConstraints,
   registerTwiggyTools,
 } from './tools.js';
@@ -305,23 +306,7 @@ export async function createApp() {
           constraints: mapConstraints(undefined, q.diet),
         }),
       );
-      res.status(200).json({
-        restaurants: results.map((r) => ({
-          restaurant_id: r.restaurant.id,
-          name: r.restaurant.name,
-          cuisine: r.restaurant.cuisine,
-          rating: r.restaurant.rating,
-          eta_mins: r.etaMinutes,
-          dishes: r.matchingDishes.map((d) => ({
-            dish_id: d.id,
-            name: d.name,
-            price: d.price,
-            veg_type: d.veg_type,
-            spice_level: d.spice_level,
-            allergens: [...d.allergens],
-          })),
-        })),
-      });
+      res.status(200).json(formatSearch(results));
     } catch (err) {
       handleApiError(res, err);
     }

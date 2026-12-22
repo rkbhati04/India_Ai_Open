@@ -69,6 +69,20 @@ const search = await call(veg, 'search_restaurants', { limit: 20 });
 const dishes = (search.data?.restaurants ?? []).flatMap((r: any) => r.dishes);
 check('search is veg and peanut-free', dishes.length > 0 && dishes.every((d: any) => d.veg_type === 'veg' && !d.allergens.includes('peanut')), search.text.slice(0, 200));
 
+const cafeSearch = await call(veg, 'search_restaurants', { query: 'Tadka Cafe 73', max_price: 300 });
+const cafe = cafeSearch.data?.restaurants?.find((r: any) => r.restaurant_id === 'R073');
+const rice = cafe?.dishes.find((d: any) => d.name === 'Jeera Rice' && d.price === 272);
+check('MCP search includes dish ETAs', Number.isFinite(rice?.eta_mins)
+  && cafe.eta_mins === Math.min(...cafe.dishes.map((d: any) => d.eta_mins)));
+if (rice) {
+  const cart = await call(veg, 'add_to_cart', { dish_id: rice.dish_id });
+  check('Jeera Rice ETA matches single-item cart', !cart.error && cart.data.eta_mins === rice.eta_mins);
+  const before = await call(veg, 'preview_order');
+  await call(veg, 'add_to_cart', { dish_id: rice.dish_id, mode: 'set', quantity: 0 });
+  const edited = await call(veg, 'place_order', { confirmation_id: before.data?.confirmation_id });
+  check('MCP removed item invalidates preview', edited.error && edited.text.includes('"CART_CHANGED"'));
+}
+
 const bad = menu.data?.items?.find((i: any) => !i.is_safe_for_user);
 if (bad) check('unsafe dish refused', (await call(veg, 'add_to_cart', { dish_id: bad.dish_id })).error, bad);
 
@@ -83,6 +97,7 @@ check('other user cannot use it', (await call(other, 'place_order', { confirmati
 // parallel calls: exactly one order
 const two = await Promise.all([1, 2].map(() => call(veg, 'place_order', { confirmation_id: pre.data?.confirmation_id })));
 check('parallel place makes one order', two.filter((x) => !x.error).length === 1, two.map((x) => x.text));
+check('parallel replay reports actual use', two.some(x => x.error && x.text.includes('"CONFIRMATION_USED"')));
 const order = two.find((x) => !x.error)?.data;
 check('order is PLACED', order?.status === 'PLACED', order);
 check('other user cannot track', (await call(other, 'track_order', { order_id: order?.order_id })).error);
@@ -106,6 +121,10 @@ const restHeaders = {
   Authorization: `Bearer ${restToken}`,
   'Content-Type': 'application/json',
 };
+const restSearch = await fetch(BASE + '/api/restaurants?query=Jeera%20Rice&limit=20', { headers: restHeaders });
+const restCafe = (await readJson(restSearch)).restaurants?.find((r: any) => r.restaurant_id === 'R073');
+check('REST and MCP agree on dish ETA', restSearch.ok && Number.isFinite(rice?.eta_mins)
+  && restCafe?.dishes.some((d: any) => d.dish_id === rice.dish_id && d.eta_mins === rice.eta_mins));
 const mild = await fetch(BASE + '/api/restaurants/R001/menu?max_spice_level=0', { headers: restHeaders });
 check('REST accepts zero spice', mild.ok && (await readJson(mild)).items?.length === 1);
 const filtered = await fetch(BASE + '/api/restaurants/R001/menu?min_spice=4', { headers: restHeaders });

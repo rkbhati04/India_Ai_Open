@@ -54,6 +54,12 @@ sequenceDiagram
 
 **Atomic placement in PostgreSQL.** `withUser` locks the user row with `FOR UPDATE`, loads the profile and commerce state, then runs the service synchronously. Placement checks ownership, expiry, single use, the cart hash, availability, dish safety, totals, ETA and required approvals. The transaction saves the used confirmation, order and cleared cart together. An error rolls back the transaction. Local in-memory mode loses state on restart.
 
+### Preview invalidation
+
+Cart edits used to set `used` on every pending preview, so the client could mistake a rejected attempt for a completed order. Cart edits now set `invalidatedByCartEdit` on unused confirmations. Only successful placement consumes a confirmation. A separate flag preserves invalidation even if the user restores the original cart and its hash matches again.
+
+The existing JSONB storage preserves the optional flag without a migration. Historical records with `used: true` lack the information needed to distinguish an earlier edit from placement. They remain blocked. See [confirmation errors](docs/SPECIFICATION.md#confirmation-errors) for client handling.
+
 ## 4. Guardrails
 
 | Rule | Checked at | Behaviour |

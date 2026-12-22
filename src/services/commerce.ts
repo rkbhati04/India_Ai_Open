@@ -69,7 +69,7 @@ export interface RestaurantSearchResult {
   readonly restaurant: PublicRestaurant;
   readonly etaMinutes: number;
   readonly distanceKm: number;
-  readonly matchingDishes: readonly Dish[];
+  readonly matchingDishes: readonly (Dish & { readonly etaMinutes: number })[];
 }
 
 export interface GetMenuInput {
@@ -182,6 +182,7 @@ interface InternalConfirmation {
   readonly overBudget: boolean;
   readonly expiresAtMs: number;
   used: boolean;
+  invalidatedByCartEdit?: boolean;
 }
 
 interface InternalOrder {
@@ -463,17 +464,17 @@ export class CommerceService {
 
       if (safeDishesWithEta.length === 0) continue;
 
-      const minEta = Math.min(...safeDishesWithEta.map((d) => d.etaMinutes));
       const distanceKm = safeDishesWithEta[0]!.distanceKm;
-      const sortedDishes = [...safeDishesWithEta]
+      const matchingDishes = safeDishesWithEta
         .sort((a, b) => b.dish.rating - a.dish.rating)
-        .map((x) => x.dish);
+        .slice(0, 5)
+        .map(({ dish, etaMinutes }) => ({ ...dish, etaMinutes }));
 
       results.push({
         restaurant: toPublicRestaurant(restaurant),
-        etaMinutes: minEta,
+        etaMinutes: Math.min(...matchingDishes.map(d => d.etaMinutes)),
         distanceKm,
-        matchingDishes: sortedDishes.slice(0, 5),
+        matchingDishes,
       });
     }
 
@@ -819,6 +820,13 @@ export class CommerceService {
         400,
       );
     }
+    if (conf.invalidatedByCartEdit) {
+      throw new CommerceError(
+        'CART_CHANGED',
+        'Your cart changed after this preview. Run preview_order again.',
+        409,
+      );
+    }
     if (this.now() >= conf.expiresAtMs) {
       throw new CommerceError(
         'CONFIRMATION_EXPIRED',
@@ -1069,7 +1077,7 @@ export class CommerceService {
   private invalidateUserConfirmations(userId: string): void {
     for (const conf of this.confirmations.values()) {
       if (conf.userId === userId && !conf.used) {
-        conf.used = true;
+        conf.invalidatedByCartEdit = true;
       }
     }
   }
