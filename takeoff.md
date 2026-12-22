@@ -91,3 +91,7 @@ Why: Spec section 4 and D-009 define ETA as max dish prep + travel time; menu ET
 ## D-021 | 2026-12-22 11:36 IST | Codex | Proposed
 Decision: Bind previews to effective diet, allergens, budget settings and ETA limit. Recheck totals and ETA at placement. Expire at five minutes, reset chat limits on last removal, use full UUID order IDs. Warn at preview outside IST hours and optionally enforce with ENFORCE_OPEN_HOURS=true. MINUTES_PER_KM defaults to 3.
 Why: Prevent stale approvals, reduce order ID collision risk and implement D-009. Older pending previews require a fresh preview after deployment.
+
+## D-022 | 2026-12-22 11:37 IST | Codex | Proposed
+Decision: Return timeline and line items on REST and MCP tracking. Support min_spice and the older min_spice_level spelling, including zero. Reject unknown fields and conflicting diet inputs. Mark constraint-writing tools as mutable.
+Why: Previously an unsupported argument could silently change a cart, documented spice filters were ignored and tracking omitted order details.

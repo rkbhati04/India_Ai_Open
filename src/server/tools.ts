@@ -19,14 +19,14 @@ export type RunUserOp = <T>(
 
 const DietEnum = z.enum(['veg', 'jain', 'eggetarian', 'nonveg']);
 
-const ConstraintsSchema = z.object({
+export const ConstraintsSchema = z.strictObject({
   exclude_allergens: z.array(z.string()).optional(),
   diet: DietEnum.optional(),
   max_total: z.number().positive().optional(),
   max_eta_mins: z.number().int().positive().optional(),
 });
 
-const CartItemOutSchema = z.object({
+const CartItemOutSchema = z.strictObject({
   dish_id: z.string(),
   name: z.string(),
   quantity: z.number(),
@@ -34,12 +34,12 @@ const CartItemOutSchema = z.object({
   line_total: z.number(),
 });
 
-const CartOutSchema = z.object({
+const CartOutSchema = z.strictObject({
   restaurant_id: z.string().nullable(),
   items: z.array(CartItemOutSchema),
   total: z.number(),
   eta_mins: z.number().nullable(),
-  constraints: z.object({
+  constraints: z.strictObject({
     diet: DietEnum,
     allergens: z.array(z.string()),
     max_total: z.number().optional(),
@@ -47,18 +47,26 @@ const CartOutSchema = z.object({
   }),
 });
 
-const OrderOutSchema = z.object({
+const OrderOutSchema = z.strictObject({
   order_id: z.string(),
   status: z.string(),
   total: z.number(),
   eta_mins: z.number(),
 });
 
-function mapConstraints(
+const TrackingOutSchema = OrderOutSchema.extend({
+  items: z.array(CartItemOutSchema),
+  timeline: z.array(z.strictObject({ status: z.string(), at: z.string() })),
+});
+
+export function mapConstraints(
   raw?: z.infer<typeof ConstraintsSchema>,
   topLevelDiet?: z.infer<typeof DietEnum>,
 ): ChatConstraintsInput | undefined {
   if (!raw && !topLevelDiet) return undefined;
+  if (raw?.diet && topLevelDiet && raw.diet !== topLevelDiet) {
+    throw new CommerceError('CONFLICTING_DIET', 'Use the same diet in both search fields.');
+  }
   return {
     diet: raw?.diet ?? topLevelDiet,
     allergens: raw?.exclude_allergens,
@@ -67,16 +75,24 @@ function mapConstraints(
   };
 }
 
-function formatCart(cart: CartView) {
+function formatItems(items: Order['items']) {
+  return items.map((item) => ({
+    dish_id: item.dish.id,
+    name: item.dish.name,
+    quantity: item.quantity,
+    price: item.dish.price,
+    line_total: item.lineTotal,
+  }));
+}
+
+export function formatTracking(order: Order) {
+  return { ...formatOrder(order), items: formatItems(order.items), timeline: [...order.history] };
+}
+
+export function formatCart(cart: CartView) {
   return {
     restaurant_id: cart.restaurant?.id ?? null,
-    items: cart.items.map((item) => ({
-      dish_id: item.dish.id,
-      name: item.dish.name,
-      quantity: item.quantity,
-      price: item.dish.price,
-      line_total: item.lineTotal,
-    })),
+    items: formatItems(cart.items),
     total: cart.totalAmount,
     eta_mins: cart.etaMinutes,
     constraints: {
@@ -92,7 +108,7 @@ function formatCart(cart: CartView) {
   };
 }
 
-function formatOrder(order: Order) {
+export function formatOrder(order: Order) {
   return {
     order_id: order.id,
     status: order.status,
@@ -142,29 +158,30 @@ export function registerTwiggyTools(
     {
       description:
         'Search open restaurants and safe matching dishes in your city with filters.',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         query: z.string().optional(),
         cuisine: z.string().optional(),
         diet: DietEnum.optional(),
         max_price: z.number().positive().optional(),
         min_rating: z.number().min(0).max(5).optional(),
         max_eta_mins: z.number().int().positive().optional(),
-        max_spice_level: z.number().int().min(1).max(5).optional(),
-        min_spice_level: z.number().int().min(1).max(5).optional(),
+        max_spice_level: z.number().int().min(0).max(5).optional(),
+        min_spice: z.number().int().min(0).max(5).optional(),
+        min_spice_level: z.number().int().min(0).max(5).optional(),
         open_only: z.boolean().optional(),
         limit: z.number().int().min(1).max(50).optional(),
         constraints: ConstraintsSchema.optional(),
       }),
-      outputSchema: z.object({
+      outputSchema: z.strictObject({
         restaurants: z.array(
-          z.object({
+          z.strictObject({
             restaurant_id: z.string(),
             name: z.string(),
             cuisine: z.string(),
             rating: z.number(),
             eta_mins: z.number(),
             dishes: z.array(
-              z.object({
+              z.strictObject({
                 dish_id: z.string(),
                 name: z.string(),
                 price: z.number(),
@@ -176,7 +193,7 @@ export function registerTwiggyTools(
           }),
         ),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async (args) => {
       try {
@@ -188,7 +205,7 @@ export function registerTwiggyTools(
             minRating: args.min_rating,
             maxEtaMinutes: args.max_eta_mins,
             maxSpiceLevel: args.max_spice_level,
-            minSpiceLevel: args.min_spice_level,
+            minSpiceLevel: args.min_spice ?? args.min_spice_level,
             openOnly: args.open_only,
             limit: args.limit ?? 5,
             constraints: mapConstraints(args.constraints, args.diet),
@@ -222,22 +239,23 @@ export function registerTwiggyTools(
     'get_menu',
     {
       description: 'Get a restaurant menu with per-dish safety annotations.',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         restaurant_id: z.string(),
         query: z.string().optional(),
         max_price: z.number().positive().optional(),
-        max_spice_level: z.number().int().min(1).max(5).optional(),
-        min_spice_level: z.number().int().min(1).max(5).optional(),
+        max_spice_level: z.number().int().min(0).max(5).optional(),
+        min_spice: z.number().int().min(0).max(5).optional(),
+        min_spice_level: z.number().int().min(0).max(5).optional(),
         safe_only: z.boolean().optional(),
         constraints: ConstraintsSchema.optional(),
       }),
-      outputSchema: z.object({
+      outputSchema: z.strictObject({
         restaurant_id: z.string(),
         name: z.string(),
         is_open: z.boolean(),
         eta_mins: z.number(),
         items: z.array(
-          z.object({
+          z.strictObject({
             dish_id: z.string(),
             name: z.string(),
             price: z.number(),
@@ -246,7 +264,7 @@ export function registerTwiggyTools(
           }),
         ),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async (args) => {
       try {
@@ -256,7 +274,7 @@ export function registerTwiggyTools(
             query: args.query,
             maxPrice: args.max_price,
             maxSpiceLevel: args.max_spice_level,
-            minSpiceLevel: args.min_spice_level,
+            minSpiceLevel: args.min_spice ?? args.min_spice_level,
             safeOnly: args.safe_only,
             constraints: mapConstraints(args.constraints),
           }),
@@ -286,7 +304,7 @@ export function registerTwiggyTools(
     {
       description:
         'Add or update a dish in your cart (mode="set" with quantity=0 removes it).',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         dish_id: z.string(),
         quantity: z.number().int().min(0).optional(),
         mode: z.enum(['add', 'set']).optional(),
@@ -294,6 +312,7 @@ export function registerTwiggyTools(
         constraints: ConstraintsSchema.optional(),
       }),
       outputSchema: CartOutSchema,
+      annotations: { readOnlyHint: false, destructiveHint: true },
     },
     async (args) => {
       try {
@@ -317,11 +336,11 @@ export function registerTwiggyTools(
     'view_cart',
     {
       description: 'View the current cart items, total, ETA, and constraints.',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         constraints: ConstraintsSchema.optional(),
       }),
       outputSchema: CartOutSchema,
-      annotations: { readOnlyHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async (args) => {
       try {
@@ -340,8 +359,8 @@ export function registerTwiggyTools(
     {
       description:
         'Preview the current cart and generate a short-lived confirmation_id required by place_order.',
-      inputSchema: z.object({}),
-      outputSchema: z.object({
+      inputSchema: z.strictObject({}),
+      outputSchema: z.strictObject({
         confirmation_id: z.string(),
         expires_at: z.string(),
         items: z.array(CartItemOutSchema),
@@ -351,7 +370,7 @@ export function registerTwiggyTools(
         requires: z.array(z.string()),
         warnings: z.array(z.string()),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: { readOnlyHint: false, destructiveHint: false },
     },
     async () => {
       try {
@@ -369,13 +388,7 @@ export function registerTwiggyTools(
         return okResult({
           confirmation_id: preview.confirmationId,
           expires_at: preview.expiresAt,
-          items: preview.items.map((item) => ({
-            dish_id: item.dish.id,
-            name: item.dish.name,
-            quantity: item.quantity,
-            price: item.dish.price,
-            line_total: item.lineTotal,
-          })),
+          items: formatItems(preview.items),
           total: preview.totalAmount,
           eta_mins: preview.etaMinutes,
           address: preview.deliveryAddress,
@@ -393,13 +406,13 @@ export function registerTwiggyTools(
     {
       description:
         'Place an order using a valid confirmation_id from preview_order.',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         confirmation_id: z.string(),
         high_value_confirmed: z.boolean().optional(),
         over_budget_confirmed: z.boolean().optional(),
       }),
       outputSchema: OrderOutSchema,
-      annotations: { destructiveHint: true },
+      annotations: { readOnlyHint: false, destructiveHint: true },
     },
     async (args) => {
       try {
@@ -421,10 +434,10 @@ export function registerTwiggyTools(
     'track_order',
     {
       description: 'Track an order status and ETA.',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         order_id: z.string(),
       }),
-      outputSchema: OrderOutSchema,
+      outputSchema: TrackingOutSchema,
       annotations: { readOnlyHint: true },
     },
     async (args) => {
@@ -432,7 +445,7 @@ export function registerTwiggyTools(
         const order = await runForUser(userId, (user, svc) =>
           svc.trackOrder(user, args.order_id),
         );
-        return okResult(formatOrder(order));
+        return okResult(formatTracking(order));
       } catch (err) {
         return errorResult(err);
       }
@@ -443,7 +456,7 @@ export function registerTwiggyTools(
     'cancel_order',
     {
       description: 'Cancel an order if it has not yet started preparing.',
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         order_id: z.string(),
         reason: z.string().optional(),
       }),

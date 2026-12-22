@@ -12,18 +12,26 @@ import { UnsupportedCityError } from '../domain/cities.js';
 import type { UserProfile } from '../domain/types.js';
 import { AuthError, AuthService } from '../services/auth.js';
 import { CommerceError, CommerceService } from '../services/commerce.js';
-import { type RunUserOp, registerTwiggyTools } from './tools.js';
+import {
+  ConstraintsSchema,
+  type RunUserOp,
+  formatCart,
+  formatOrder,
+  formatTracking,
+  mapConstraints,
+  registerTwiggyTools,
+} from './tools.js';
 
 const DietEnum = z.enum(['veg', 'jain', 'eggetarian', 'nonveg']);
 
-const EvalTokenBodySchema = z.object({
+const EvalTokenBodySchema = z.strictObject({
   diet: DietEnum,
   allergens: z.array(z.string()).optional(),
   city: z.string().min(1),
   budget: z.number().positive().optional(),
 });
 
-const SignupBodySchema = z.object({
+const SignupBodySchema = z.strictObject({
   email: z.string().email(),
   password: z.string().min(6),
   city: z.string().min(1),
@@ -35,12 +43,12 @@ const SignupBodySchema = z.object({
   defaultBudget: z.number().positive().optional(),
 });
 
-const LoginBodySchema = z.object({
+const LoginBodySchema = z.strictObject({
   email: z.string().email(),
   password: z.string().min(1),
 });
 
-const ProfilePatchBodySchema = z.object({
+const ProfilePatchBodySchema = z.strictObject({
   city: z.string().min(1).optional(),
   address: z.string().optional(),
   lat: z.number().optional(),
@@ -49,6 +57,63 @@ const ProfilePatchBodySchema = z.object({
   allergens: z.array(z.string()).optional(),
   defaultBudget: z.number().positive().optional(),
 });
+
+const BooleanQuerySchema = z.preprocess(
+  (value) => {
+    if (typeof value !== 'string') return value;
+    if (value === 'true' || value === '1') return true;
+    if (value === 'false' || value === '0') return false;
+    return value;
+  },
+  z.boolean(),
+);
+
+const RestaurantsQuerySchema = z.strictObject({
+  query: z.string().optional(),
+  city: z.string().optional(),
+  cuisine: z.string().optional(),
+  diet: DietEnum.optional(),
+  max_price: z.coerce.number().positive().optional(),
+  min_rating: z.coerce.number().min(0).max(5).optional(),
+  max_eta_mins: z.coerce.number().int().positive().optional(),
+  max_spice_level: z.coerce.number().int().min(0).max(5).optional(),
+  min_spice: z.coerce.number().int().min(0).max(5).optional(),
+  min_spice_level: z.coerce.number().int().min(0).max(5).optional(),
+  open_only: BooleanQuerySchema.optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
+const MenuQuerySchema = z.strictObject({
+  query: z.string().optional(),
+  max_price: z.coerce.number().positive().optional(),
+  max_spice_level: z.coerce.number().int().min(0).max(5).optional(),
+  min_spice: z.coerce.number().int().min(0).max(5).optional(),
+  min_spice_level: z.coerce.number().int().min(0).max(5).optional(),
+  safe_only: BooleanQuerySchema.optional(),
+});
+
+const AddCartItemBodySchema = z.strictObject({
+  dish_id: z.string().min(1),
+  quantity: z.number().int().min(0).optional(),
+  mode: z.enum(['add', 'set']).optional(),
+  replace_cart: z.boolean().optional(),
+  constraints: ConstraintsSchema.optional(),
+});
+
+const EmptyBodySchema = z.strictObject({}).optional();
+
+const PlaceOrderBodySchema = z.strictObject({
+  confirmation_id: z.string().min(1),
+  high_value_confirmed: z.boolean().optional(),
+  over_budget_confirmed: z.boolean().optional(),
+});
+
+const CancelOrderBodySchema = z
+  .object({
+    reason: z.string().optional(),
+  })
+  .strict()
+  .optional();
 
 function extractBearer(req: Request): string | undefined {
   return req.headers.authorization?.match(/^Bearer (.+)$/i)?.[1];
@@ -109,6 +174,33 @@ export async function createApp() {
   }
 
   const app = express();
+  // Render terminates TLS and forwards requests through one proxy.
+  app.set('trust proxy', 1);
+
+  const evalTokenHits = new Map<string, { count: number; resetAt: number }>();
+  const EVAL_TOKEN_LIMIT = 30;
+  const EVAL_TOKEN_WINDOW_MS = 60_000;
+  const evalTokenRateLimit: express.RequestHandler = (req, res, next) => {
+    const now = Date.now();
+    const key = req.ip ?? req.socket.remoteAddress ?? 'unknown';
+    let entry = evalTokenHits.get(key);
+    if (!entry || now >= entry.resetAt) {
+      entry = { count: 0, resetAt: now + EVAL_TOKEN_WINDOW_MS };
+      evalTokenHits.set(key, entry);
+    }
+    entry.count += 1;
+    if (entry.count > EVAL_TOKEN_LIMIT) {
+      res.setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+      res.status(429).json({ error: 'Too many token requests. Please try again later.' });
+      return;
+    }
+    if (evalTokenHits.size > 1000) {
+      for (const [ip, hit] of evalTokenHits) {
+        if (now >= hit.resetAt) evalTokenHits.delete(ip);
+      }
+    }
+    next();
+  };
 
   app.get('/health', (_req, res) => {
     res.status(200).json({ ok: true });
@@ -144,7 +236,7 @@ export async function createApp() {
     }
   });
 
-  apiRouter.post('/eval/token', async (req, res) => {
+  apiRouter.post('/eval/token', evalTokenRateLimit, async (req, res) => {
     const parsed = EvalTokenBodySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
@@ -180,6 +272,241 @@ export async function createApp() {
     }
     try {
       res.status(200).json(await updateProfileFn(user.id, parsed.data));
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.get('/restaurants', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const parsed = RestaurantsQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query parameters' });
+      return;
+    }
+    const q = parsed.data;
+    try {
+      const results = await runForUser(currentUser.id, (user, svc) =>
+        svc.searchRestaurants(user, {
+          query: q.query,
+          city: q.city,
+          cuisine: q.cuisine,
+          maxPrice: q.max_price,
+          minRating: q.min_rating,
+          maxEtaMinutes: q.max_eta_mins,
+          maxSpiceLevel: q.max_spice_level,
+          minSpiceLevel: q.min_spice ?? q.min_spice_level,
+          openOnly: q.open_only,
+          limit: q.limit ?? 5,
+          constraints: mapConstraints(undefined, q.diet),
+        }),
+      );
+      res.status(200).json({
+        restaurants: results.map((r) => ({
+          restaurant_id: r.restaurant.id,
+          name: r.restaurant.name,
+          cuisine: r.restaurant.cuisine,
+          rating: r.restaurant.rating,
+          eta_mins: r.etaMinutes,
+          dishes: r.matchingDishes.map((d) => ({
+            dish_id: d.id,
+            name: d.name,
+            price: d.price,
+            veg_type: d.veg_type,
+            spice_level: d.spice_level,
+            allergens: [...d.allergens],
+          })),
+        })),
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.get('/restaurants/:id/menu', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const parsed = MenuQuerySchema.safeParse(req.query);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid query parameters' });
+      return;
+    }
+    const q = parsed.data;
+    try {
+      const menu = await runForUser(currentUser.id, (user, svc) =>
+        svc.getMenu(user, {
+          restaurantId: req.params.id!,
+          query: q.query,
+          maxPrice: q.max_price,
+          maxSpiceLevel: q.max_spice_level,
+          minSpiceLevel: q.min_spice ?? q.min_spice_level,
+          safeOnly: q.safe_only,
+        }),
+      );
+      res.status(200).json({
+        restaurant_id: menu.restaurant.id,
+        name: menu.restaurant.name,
+        is_open: menu.restaurant.is_open,
+        eta_mins: menu.etaMinutes,
+        items: menu.dishes.map((entry) => ({
+          dish_id: entry.dish.id,
+          name: entry.dish.name,
+          price: entry.dish.price,
+          is_safe_for_user: entry.safe,
+          ...(entry.unsafeReason ? { reason: entry.unsafeReason } : {}),
+        })),
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.get('/cart', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    try {
+      const cart = await runForUser(currentUser.id, (user, svc) => svc.viewCart(user));
+      res.status(200).json(formatCart(cart));
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.post('/cart/items', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const parsed = AddCartItemBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
+      return;
+    }
+    const body = parsed.data;
+    try {
+      const cart = await runForUser(currentUser.id, (user, svc) =>
+        svc.addToCart(user, {
+          dishId: body.dish_id,
+          quantity: body.quantity,
+          mode: body.mode,
+          replaceCart: body.replace_cart,
+          constraints: mapConstraints(body.constraints),
+        }),
+      );
+      res.status(200).json(formatCart(cart));
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.post('/orders/preview', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const parsed = EmptyBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
+      return;
+    }
+    try {
+      const preview = await runForUser(currentUser.id, (user, svc) =>
+        svc.previewOrder(user),
+      );
+      const requires: string[] = [];
+      if (preview.requiresHighValueConfirmation) requires.push('high_value_confirmed');
+      if (preview.overBudget) requires.push('over_budget_confirmed');
+      res.status(200).json({
+        confirmation_id: preview.confirmationId,
+        expires_at: preview.expiresAt,
+        items: preview.items.map((item) => ({
+          dish_id: item.dish.id,
+          name: item.dish.name,
+          quantity: item.quantity,
+          price: item.dish.price,
+          line_total: item.lineTotal,
+        })),
+        total: preview.totalAmount,
+        eta_mins: preview.etaMinutes,
+        address: preview.deliveryAddress,
+        requires,
+        warnings: [...preview.warnings],
+      });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.post('/orders', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const parsed = PlaceOrderBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
+      return;
+    }
+    const body = parsed.data;
+    try {
+      const order = await runForUser(currentUser.id, (user, svc) =>
+        svc.placeOrder(user, {
+          confirmationId: body.confirmation_id,
+          highValueConfirmed: body.high_value_confirmed,
+          overBudgetConfirmed: body.over_budget_confirmed,
+        }),
+      );
+      res.status(201).json(formatOrder(order));
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.get('/orders/:id', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    try {
+      const order = await runForUser(currentUser.id, (user, svc) =>
+        svc.trackOrder(user, req.params.id!),
+      );
+      res.status(200).json(formatTracking(order));
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.post('/orders/:id/cancel', async (req, res) => {
+    const currentUser = await lookupToken(extractBearer(req));
+    if (!currentUser) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    const parsed = CancelOrderBodySchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
+      return;
+    }
+    try {
+      const order = await runForUser(currentUser.id, (user, svc) =>
+        svc.cancelOrder(user, req.params.id!, parsed.data?.reason),
+      );
+      res.status(200).json(formatOrder(order));
     } catch (err) {
       handleApiError(res, err);
     }
