@@ -72,7 +72,12 @@ export async function history(token: string, input: z.infer<typeof chatBody>, si
   const state = memory.parse(saved.state);
   // Temporary window. The history UI keeps access to all turns.
   const recent: Turn[] = saved.messages.slice(-6);
-  return { state, recent, async save(assistant: string) {
+  const binding = { conversation_id: saved.id as string, version: saved.version as number };
+  function checkout(action?: 'cancel' | 'extra' | 'repeat', confirmation_id?: string) {
+    return request('/' + binding.conversation_id + '/checkout', action ? 'POST' : 'GET',
+      action ? { action, confirmation_id, version: binding.version } : undefined);
+  }
+  return { state, recent, binding, checkout, async save(assistant: string) {
     const next = await request('/' + saved.id, 'PATCH', {
       version: saved.version, turn: { user: input.message, assistant }, state: memory.parse(state),
     });

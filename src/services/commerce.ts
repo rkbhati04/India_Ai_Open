@@ -140,7 +140,20 @@ export interface OrderPreview {
   readonly warnings: readonly string[];
 }
 
+export interface CheckoutBinding {
+  readonly conversationId: string;
+  readonly version: number;
+}
+
+export interface Checkout extends CheckoutBinding {
+  readonly stage: 'confirm' | 'extra' | 'placed' | 'invalid';
+  readonly confirmationId: string;
+  readonly preview: OrderPreview;
+  readonly orderId?: string;
+}
+
 export interface PlaceOrderInput {
+  readonly checkout?: CheckoutBinding;
   readonly confirmationId: string;
   readonly highValueConfirmed?: boolean;
   readonly overBudgetConfirmed?: boolean;
@@ -187,6 +200,8 @@ interface InternalConfirmation {
   readonly expiresAtMs: number;
   used: boolean;
   invalidatedByCartEdit?: boolean;
+  checkout?: Checkout;
+  checkoutFilters?: ChatConstraintsInput;
 }
 
 interface InternalOrder {
@@ -716,7 +731,20 @@ export class CommerceService {
     return this.buildCartView(user, cart);
   }
 
-  previewOrder(user: UserProfile): OrderPreview {
+  private checkoutConstraints(
+    user: UserProfile, live: CartConstraints, input?: ChatConstraintsInput,
+  ): CartConstraints {
+    if (!input) return live;
+    return this.computeEffectiveConstraints(user, this.mergeChatConstraints(user, live, {
+      ...input,
+      maxTotal: minDefined(live.maxTotal, input.maxTotal),
+      maxEtaMinutes: minDefined(live.maxEtaMinutes, input.maxEtaMinutes),
+    }));
+  }
+
+  previewOrder(
+    user: UserProfile, checkout?: CheckoutBinding, filters?: ChatConstraintsInput,
+  ): OrderPreview {
     const cart = this.getOrCreateCart(user.id);
     if (!cart.restaurantId || cart.items.size === 0) {
       throw new CommerceError('EMPTY_CART', 'Your cart is empty.', 400);
@@ -727,7 +755,8 @@ export class CommerceService {
       throw new CommerceError('RESTAURANT_NOT_FOUND', 'Restaurant not found.', 404);
     }
 
-    const constraints = this.getEffectiveConstraints(user, cart);
+    const live = this.getEffectiveConstraints(user, cart);
+    const constraints = this.checkoutConstraints(user, live, checkout && filters);
     const items = this.materializeItems(cart.items);
 
     for (const item of items) {
@@ -742,6 +771,9 @@ export class CommerceService {
       restaurant,
       cart.items,
     );
+    if (checkout && constraints.maxTotal !== undefined && totalAmount > constraints.maxTotal) {
+      throw new CommerceError('OVER_BUDGET', 'Cart exceeds the chat spending limit.', 400);
+    }
     const finalEta = etaMinutes ?? 20;
     if (
       constraints.maxEtaMinutes !== undefined &&
@@ -781,30 +813,7 @@ export class CommerceService {
     const confirmationId = `CONF_${randomUUID()}`;
     const expiresAtMs = this.now() + this.confirmationTtlMs;
 
-    this.confirmations.set(confirmationId, {
-      id: confirmationId,
-      userId: user.id,
-      restaurantId: restaurant.id,
-      cartHash: hashCart(
-        restaurant.id,
-        cart.items,
-        deliveryAddress,
-        deliveryCoords,
-        this.catalog,
-        constraints,
-        user.defaultBudget,
-      ),
-      totalAmount,
-      etaMinutes: finalEta,
-      deliveryAddress,
-      deliveryCoords,
-      requiresHighValueConfirmation,
-      overBudget,
-      expiresAtMs,
-      used: false,
-    });
-
-    return {
+    const preview: OrderPreview = {
       confirmationId,
       expiresAt: new Date(expiresAtMs).toISOString(),
       restaurant: toPublicRestaurant(restaurant),
@@ -817,25 +826,97 @@ export class CommerceService {
       overBudget,
       warnings,
     };
+    if (checkout) {
+      const previous = this.latestCheckout(user.id, checkout.conversationId);
+      if (previous?.checkout) {
+        if (previous.checkout.version >= checkout.version) {
+          throw new CommerceError('CHECKOUT_CHANGED', 'Review the latest checkout.', 409);
+        }
+        if (!previous.used) previous.checkout = { ...previous.checkout, stage: 'invalid' };
+      }
+    }
+    this.confirmations.set(confirmationId, {
+      id: confirmationId,
+      userId: user.id,
+      restaurantId: restaurant.id,
+      cartHash: hashCart(
+        restaurant.id,
+        cart.items,
+        deliveryAddress,
+        deliveryCoords,
+        this.catalog,
+        live,
+        user.defaultBudget,
+      ),
+      totalAmount,
+      etaMinutes: finalEta,
+      deliveryAddress,
+      deliveryCoords,
+      requiresHighValueConfirmation,
+      overBudget,
+      expiresAtMs,
+      used: false,
+      checkout: checkout && { ...checkout, confirmationId, preview, stage: 'confirm' },
+      checkoutFilters: checkout && filters,
+    });
+
+    return preview;
   }
 
-  placeOrder(user: UserProfile, input: PlaceOrderInput): Order {
-    if (!input.confirmationId) {
-      throw new CommerceError(
-        'CONFIRMATION_REQUIRED',
-        'A valid confirmationId from preview_order is required.',
-        400,
-      );
+  private latestCheckout(userId: string, conversationId: string) {
+    // SQL row order is unspecified. Versions increase on each preview and approval.
+    let latest: InternalConfirmation | null = null;
+    for (const conf of this.confirmations.values()) {
+      if (conf.userId === userId && conf.checkout?.conversationId === conversationId &&
+          (!latest?.checkout || conf.checkout.version > latest.checkout.version)) {
+        latest = conf;
+      }
     }
+    return latest;
+  }
 
-    const conf = this.confirmations.get(input.confirmationId);
-    if (!conf || conf.userId !== user.id) {
-      throw new CommerceError(
-        'INVALID_CONFIRMATION',
-        'Confirmation ID is invalid or does not belong to you.',
-        403,
-      );
+  checkoutStatus(user: UserProfile, conversationId: string): Checkout | null {
+    const conf = this.latestCheckout(user.id, conversationId);
+    if (!conf?.checkout) return null;
+    if (conf.checkout.stage === 'confirm' || conf.checkout.stage === 'extra') {
+      try {
+        this.validatePreview(user, conf);
+      } catch (err) {
+        if (!(err instanceof CommerceError)) throw err;
+        conf.checkout = { ...conf.checkout, stage: 'invalid' };
+      }
     }
+    return conf.checkout;
+  }
+
+  advanceCheckout(
+    user: UserProfile,
+    conversationId: string,
+    version: number,
+    confirmationId: string,
+    action: 'extra' | 'cancel' | 'repeat',
+  ): Checkout {
+    const conf = this.latestCheckout(user.id, conversationId);
+    const current = conf?.checkout;
+    if (!conf || !current || conf.id !== confirmationId || current.version !== version ||
+        (current.stage !== 'confirm' && current.stage !== 'extra')) {
+      throw new CommerceError('CHECKOUT_CHANGED', 'Review the current checkout before continuing.', 409);
+    }
+    if (action === 'cancel') {
+      conf.checkout = { ...current, stage: 'invalid' };
+    } else {
+      if (action !== 'repeat' && (action !== 'extra' || current.stage !== 'confirm' ||
+          (!conf.requiresHighValueConfirmation && !conf.overBudget))) {
+        throw new CommerceError('CHECKOUT_CHANGED', 'No extra approval is pending.', 409);
+      }
+      this.validatePreview(user, conf);
+      const stage = action === 'repeat' ? current.stage : 'extra';
+      conf.checkout = { ...current, stage, version: version + 1 };
+    }
+    return conf.checkout;
+  }
+
+  private validatePreview(user: UserProfile, conf: InternalConfirmation) {
     if (conf.used) {
       throw new CommerceError(
         'CONFIRMATION_USED',
@@ -882,7 +963,7 @@ export class CommerceService {
     }
 
     const restaurant = this.catalog.restaurantById.get(cart.restaurantId)!;
-    const constraints = this.getEffectiveConstraints(user, cart);
+    const constraints = this.checkoutConstraints(user, this.getEffectiveConstraints(user, cart), conf.checkoutFilters);
     const items = this.materializeItems(cart.items);
     for (const item of items) {
       const safety = checkDishSafety(item.dish, this.availability(restaurant), constraints);
@@ -896,6 +977,38 @@ export class CommerceService {
         (constraints.maxEtaMinutes !== undefined && conf.etaMinutes > constraints.maxEtaMinutes)) {
       throw new CommerceError('CART_CHANGED', 'Total or ETA changed. Run preview_order again.', 409);
     }
+
+    return { cart, constraints, restaurant, items };
+  }
+
+  placeOrder(user: UserProfile, input: PlaceOrderInput): Order {
+    if (!input.confirmationId) {
+      throw new CommerceError(
+        'CONFIRMATION_REQUIRED',
+        'A valid confirmationId from preview_order is required.',
+        400,
+      );
+    }
+
+    const conf = this.confirmations.get(input.confirmationId);
+    if (!conf || conf.userId !== user.id) {
+      throw new CommerceError(
+        'INVALID_CONFIRMATION',
+        'Confirmation ID is invalid or does not belong to you.',
+        403,
+      );
+    }
+    if (conf.checkout || input.checkout) {
+      const bound = conf.checkout;
+      if (!bound || !input.checkout || bound.conversationId !== input.checkout.conversationId ||
+          bound.version !== input.checkout.version || bound.stage === 'invalid') {
+        throw new CommerceError('CHECKOUT_CHANGED', 'Review the current checkout before continuing.', 409);
+      }
+      if (bound.stage === 'confirm' && (conf.requiresHighValueConfirmation || conf.overBudget)) {
+        throw new CommerceError('EXTRA_CONFIRMATION_REQUIRED', 'Ask for a second approval first.', 409);
+      }
+    }
+    const { cart, constraints, restaurant, items } = this.validatePreview(user, conf);
 
     if (conf.requiresHighValueConfirmation && input.highValueConfirmed !== true) {
       throw new CommerceError(
@@ -928,6 +1041,8 @@ export class CommerceService {
     };
 
     this.orders.set(order.id, order);
+    if (conf.checkout) conf.checkout = { ...conf.checkout, stage: 'placed', orderId: order.id };
+    this.invalidateUserConfirmations(user.id);
 
     // Clear cart and reset chat constraints after placing order (REVIEW #4)
     cart.restaurantId = null;

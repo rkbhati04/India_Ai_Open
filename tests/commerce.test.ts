@@ -29,6 +29,107 @@ describe('CommerceService', () => {
     return { auth, commerce, vegUser, otherUser };
   }
 
+  it('binds extra approval to one user, conversation and version and retains the receipt', () => {
+    let now = Date.now();
+    const { commerce, vegUser: user, otherUser } = setup(() => now);
+    commerce.addToCart(user, { dishId: 'D0001', quantity: 10 });
+    const checkout = { conversationId: 'chat', version: 2 };
+    const { confirmationId } = commerce.previewOrder(user, checkout);
+    const flags = { highValueConfirmed: true, overBudgetConfirmed: true };
+    const input = { confirmationId, checkout, ...flags };
+    expect(commerce.checkoutStatus(otherUser, 'chat')).toBeNull();
+    expect(() => commerce.advanceCheckout(otherUser, 'chat', 2, confirmationId, 'extra')).toThrow();
+    for (const binding of [undefined, { ...checkout, version: 1 }, { ...checkout, conversationId: 'other' }]) {
+      expect(() => commerce.placeOrder(user, { ...input, checkout: binding })).toThrowError(
+        expect.objectContaining({ code: 'CHECKOUT_CHANGED' }));
+    }
+    expect(() => commerce.placeOrder(user, input)).toThrowError(
+      expect.objectContaining({ code: 'EXTRA_CONFIRMATION_REQUIRED' }));
+    expect(commerce.advanceCheckout(user, 'chat', 2, confirmationId, 'repeat')).toMatchObject({
+      stage: 'confirm', version: 3,
+    });
+    expect(() => commerce.advanceCheckout(user, 'chat', 2, confirmationId, 'extra')).toThrow();
+    expect(commerce.advanceCheckout(user, 'chat', 3, confirmationId, 'extra')).toMatchObject({
+      stage: 'extra', version: 4,
+    });
+    expect(() => commerce.advanceCheckout(user, 'chat', 4, confirmationId, 'extra')).toThrow();
+    const next = commerce.advanceCheckout(user, 'chat', 4, confirmationId, 'repeat');
+    expect(next).toMatchObject({ stage: 'extra', version: 5 });
+    const final = { ...input, checkout: { ...checkout, version: next.version } };
+    expect(() => commerce.placeOrder(user, input)).toThrow();
+    expect(() => commerce.placeOrder(user, { ...final, highValueConfirmed: false })).toThrow();
+    expect(() => commerce.placeOrder(user, { ...final, overBudgetConfirmed: false })).toThrow();
+    const order = commerce.placeOrder(user, final);
+    now += 600_000;
+    commerce.hydrate(user.id, JSON.parse(JSON.stringify(commerce.exportState(user.id))));
+    expect(commerce.checkoutStatus(user, 'chat')).toMatchObject({ stage: 'placed', orderId: order.id });
+    expect(() => commerce.placeOrder(user, final)).toThrowError(
+      expect.objectContaining({ code: 'CONFIRMATION_USED' }));
+    expect(commerce.listOrders(user)).toHaveLength(1);
+  });
+
+  it('ignores storage order, rejects superseded previews and invalidates competing checkouts', () => {
+    const { commerce, otherUser: user } = setup();
+    commerce.addToCart(user, { dishId: 'D0001' });
+    const first = { conversationId: 'a', version: 1 };
+    const second = { ...first, version: 2 };
+    const old = commerce.previewOrder(user, first);
+    const fresh = commerce.previewOrder(user, second);
+    const external = commerce.previewOrder(user);
+    commerce.previewOrder(user, { conversationId: 'b', version: 1 });
+    const state = commerce.exportState(user.id);
+    commerce.hydrate(user.id, { ...state, confirmations: [...state.confirmations].reverse() });
+    expect(() => commerce.previewOrder(user, first)).toThrow();
+    expect(() => commerce.placeOrder(user, { confirmationId: old.confirmationId, checkout: first })).toThrow();
+    expect(() => commerce.placeOrder(user, { confirmationId: external.confirmationId, checkout: second })).toThrow();
+    expect(() => commerce.advanceCheckout(user, 'a', 2, fresh.confirmationId, 'extra')).toThrow();
+    expect(commerce.checkoutStatus(user, 'a')).toMatchObject({ stage: 'confirm', preview: fresh });
+    commerce.placeOrder(user, { confirmationId: fresh.confirmationId, checkout: second });
+    expect(commerce.checkoutStatus(user, 'b')?.stage).toBe('invalid');
+    expect(() => commerce.placeOrder(user, { confirmationId: external.confirmationId })).toThrowError(
+      expect.objectContaining({ code: 'CART_CHANGED' }));
+  });
+
+  it.each(['cancel', 'expire', 'edit', 'profile'])('invalidates checkout upon %s', reason => {
+    let now = Date.now();
+    const { commerce, otherUser: user } = setup(() => now);
+    commerce.addToCart(user, { dishId: 'D0001' });
+    const checkout = { conversationId: 'a', version: 1 };
+    const { confirmationId } = commerce.previewOrder(user, checkout);
+    if (reason === 'cancel') commerce.advanceCheckout(user, 'a', 1, confirmationId, 'cancel');
+    if (reason === 'expire') now += 300_000;
+    if (reason === 'edit') commerce.addToCart(user, { dishId: 'D0001' });
+    const profile = reason === 'profile' ? { ...user, address: 'New address' } : user;
+    expect(commerce.checkoutStatus(profile, 'a')?.stage).toBe('invalid');
+    expect(() => commerce.placeOrder(user, { confirmationId, checkout })).toThrow();
+    expect(commerce.listOrders(user)).toHaveLength(0);
+  });
+
+  it('tightens bound preview filters without persisting them on the shared cart', () => {
+    const { commerce, otherUser: user } = setup();
+    commerce.addToCart(user, { dishId: 'D0002' });
+    const before = commerce.addToCart(user, { dishId: 'D0003' });
+    const checkout = { conversationId: 'chat', version: 2 };
+    for (const [code, constraints] of [
+      ['ALLERGEN_VIOLATION', { allergens: ['gluten'] }],
+      ['DIET_VIOLATION', { diet: 'veg' }],
+      ['OVER_BUDGET', { maxTotal: 1 }],
+      ['ETA_EXCEEDED', { maxEtaMinutes: 1 }],
+    ] as const) {
+      expect(() => commerce.previewOrder(user, checkout, constraints)).toThrowError(expect.objectContaining({ code }));
+    }
+    expect(commerce.checkoutStatus(user, 'chat')).toBeNull();
+    const preview = commerce.previewOrder(user, checkout, { maxTotal: before.totalAmount });
+    expect(commerce.viewCart(user)).toEqual(before);
+    expect(commerce.checkoutStatus(user, 'chat')?.stage).toBe('confirm');
+    commerce.viewCart(user, { maxTotal: 1 });
+    expect(() => commerce.previewOrder(user, { ...checkout, version: 3 }, { maxTotal: 9999 })).toThrowError(
+      expect.objectContaining({ code: 'OVER_BUDGET' }));
+    expect(commerce.checkoutStatus(user, 'chat')?.stage).toBe('invalid');
+    expect(commerce.previewOrder(user).overBudget).toBe(true);
+    expect(() => commerce.placeOrder(user, { confirmationId: preview.confirmationId, checkout })).toThrow();
+  });
+
   it('atomically transfers quantities, merges a destination and rejects stale retries', () => {
     const { commerce, otherUser: user, vegUser } = setup();
     commerce.addToCart(user, { dishId: 'D0001', quantity: 2, expectedItems: [] });

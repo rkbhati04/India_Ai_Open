@@ -260,6 +260,30 @@ describe('DbAuthService & withUser', () => {
     expect(logged.user.id).toBe(signed.user.id);
   });
 
+  it('recovers checkout stages and a single receipt across fresh service instances', async () => {
+    const pool = new FakePgPool();
+    const { user } = await new DbAuthService(pool).createEvalUser({
+      diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500,
+    });
+    const run = <T>(op: (svc: CommerceService) => T) =>
+      withUser(pool, new CommerceService(catalog), user.id, (_, svc) => op(svc));
+    const conversationId = 'test-chat';
+    await run(s => s.addToCart(user, { dishId: 'D0001', quantity: 50 }));
+    const { confirmationId } = await run(s => s.previewOrder(user, { conversationId, version: 1 }));
+    await run(s => s.advanceCheckout(user, conversationId, 1, confirmationId, 'extra'));
+    expect(await run(s => s.checkoutStatus(user, conversationId))).toMatchObject({ stage: 'extra', version: 2 });
+    const place = () => run(s => s.placeOrder(user, {
+      confirmationId, checkout: { conversationId, version: 2 },
+      highValueConfirmed: true, overBudgetConfirmed: true,
+    }));
+    const outcomes = await Promise.allSettled([place(), place()]);
+    expect(outcomes.filter(o => o.status === 'fulfilled')).toHaveLength(1);
+    expect(pool.orders.size).toBe(1);
+    expect(await run(s => s.checkoutStatus(user, conversationId))).toMatchObject({
+      stage: 'placed', orderId: [...pool.orders.keys()][0],
+    });
+  });
+
   it('serializes parallel place_order calls via row lock so only one order is created', async () => {
     const pool = new FakePgPool();
     const auth = new DbAuthService(pool);

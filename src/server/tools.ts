@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
+import type { ConversationStore } from '../db/conversations.js';
 import { UnknownAllergenError } from '../domain/allergens.js';
 import { resolveCoordinates, UnsupportedCityError } from '../domain/cities.js';
 import { calculateEtaMinutes } from '../services/eta.js';
@@ -20,6 +21,24 @@ export type RunUserOp = <T>(
 ) => Promise<T>;
 
 const DietEnum = z.enum(['veg', 'jain', 'eggetarian', 'nonveg']);
+
+const CheckoutSchema = z.strictObject({
+  conversation_id: z.uuid(),
+  version: z.number().int().nonnegative(),
+});
+
+export async function checkConversation(
+  conversations: ConversationStore,
+  userId: string,
+  conversationId: string,
+  version?: number,
+) {
+  const chat = await conversations.get(userId, conversationId);
+  if (!chat) throw new CommerceError('CONVERSATION_NOT_FOUND', 'Conversation not found.', 404);
+  if (version !== undefined && chat.version !== version) {
+    throw new CommerceError('CONVERSATION_CHANGED', 'Reload the conversation before continuing.', 409);
+  }
+}
 
 export const ConstraintsSchema = z.strictObject({
   exclude_allergens: z.array(z.string()).optional(),
@@ -146,6 +165,22 @@ export function formatCart(cart: CartView) {
   };
 }
 
+export function formatPreview(preview: ReturnType<CommerceService['previewOrder']>) {
+  const requires: string[] = [];
+  if (preview.requiresHighValueConfirmation) requires.push('high_value_confirmed');
+  if (preview.overBudget) requires.push('over_budget_confirmed');
+  return {
+    confirmation_id: preview.confirmationId,
+    expires_at: preview.expiresAt,
+    items: formatItems(preview.items),
+    total: preview.totalAmount,
+    eta_mins: preview.etaMinutes,
+    address: preview.deliveryAddress,
+    requires,
+    warnings: [...preview.warnings],
+  };
+}
+
 export function formatOrder(order: Order) {
   return {
     order_id: order.id,
@@ -190,7 +225,16 @@ export function registerTwiggyTools(
   server: McpServer,
   userId: string,
   runForUser: RunUserOp,
+  conversations: ConversationStore,
 ): void {
+  async function bindCheckout(input: z.infer<typeof CheckoutSchema> | undefined, action: 'preview' | 'place') {
+    if (!input) return undefined;
+    const { conversation_id: conversationId, version } = input;
+    // A preview belongs to the next completed turn. Placement approves an already saved turn.
+    await checkConversation(conversations, userId, conversationId, action === 'preview' ? version - 1 : version);
+    return { conversationId, version };
+  }
+
   server.registerTool(
     'search_restaurants',
     {
@@ -391,7 +435,9 @@ export function registerTwiggyTools(
     {
       description:
         'Preview the current cart and generate a short-lived confirmation_id required by place_order.',
-      inputSchema: z.strictObject({}),
+      inputSchema: z.strictObject({
+        checkout: CheckoutSchema.extend({ constraints: ConstraintsSchema.optional() }).optional(),
+      }),
       outputSchema: z.strictObject({
         confirmation_id: z.string(),
         expires_at: z.string(),
@@ -404,29 +450,13 @@ export function registerTwiggyTools(
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
-    async () => {
+    async (args) => {
       try {
+        const checkout = await bindCheckout(args.checkout, 'preview');
         const preview = await runForUser(userId, (user, svc) =>
-          svc.previewOrder(user),
+          svc.previewOrder(user, checkout, mapConstraints(args.checkout?.constraints)),
         );
-        const requires: string[] = [];
-        if (preview.requiresHighValueConfirmation) {
-          requires.push('high_value_confirmed');
-        }
-        if (preview.overBudget) {
-          requires.push('over_budget_confirmed');
-        }
-
-        return okResult({
-          confirmation_id: preview.confirmationId,
-          expires_at: preview.expiresAt,
-          items: formatItems(preview.items),
-          total: preview.totalAmount,
-          eta_mins: preview.etaMinutes,
-          address: preview.deliveryAddress,
-          requires,
-          warnings: [...preview.warnings],
-        });
+        return okResult(formatPreview(preview));
       } catch (err) {
         return errorResult(err);
       }
@@ -440,6 +470,7 @@ export function registerTwiggyTools(
         'Place an order using a valid confirmation_id from preview_order.',
       inputSchema: z.strictObject({
         confirmation_id: z.string(),
+        checkout: CheckoutSchema.optional(),
         high_value_confirmed: z.boolean().optional(),
         over_budget_confirmed: z.boolean().optional(),
       }),
@@ -448,8 +479,10 @@ export function registerTwiggyTools(
     },
     async (args) => {
       try {
+        const checkout = await bindCheckout(args.checkout, 'place');
         const order = await runForUser(userId, (user, svc) =>
           svc.placeOrder(user, {
+            checkout,
             confirmationId: args.confirmation_id,
             highValueConfirmed: args.high_value_confirmed,
             overBudgetConfirmed: args.over_budget_confirmed,

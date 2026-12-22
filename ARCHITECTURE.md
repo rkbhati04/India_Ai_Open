@@ -33,7 +33,7 @@ The Next.js application in `genie/` has an independent dependency lockfile. The 
 
 Gemini can call only `search_restaurants`, `get_menu`, `view_cart` and `track_order`. The host forces open-only search and safe-only menus. Model-supplied dietary filters use `temporary_filters` so lookups cannot change stored constraints. Output schemas exclude restaurant descriptions. Unknown calls, tool errors and incomplete results fail closed. HTTP 400 indicates invalid input, 401 authentication failure, 404 missing or inaccessible history, 409 stale state, 429 a model rate limit and 502 a failed turn.
 
-Only deterministic host code can issue `add_to_cart` for a user edit. It resolves references against recommendations and the live cart, asking one clarifying question when the target is ambiguous. It sends the observed dish IDs and quantities as `expected_items`. For a swap it also sends `replace_dish_id`. Commerce checks the snapshot and validates the resulting cart before committing either side of the swap. Phase 4.4 cannot place orders.
+Only deterministic host code can issue `add_to_cart` for a user edit. It resolves references against recommendations and the live cart, asking one clarifying question when the target is ambiguous. It sends the observed dish IDs and quantities as `expected_items`. For a swap it also sends `replace_dish_id`. Commerce checks the snapshot and validates the resulting cart before committing either side of the swap.
 
 ### Saved conversations and the shared cart (Phase 4.4)
 
@@ -53,13 +53,15 @@ Every chat shares the user's single live cart. Opening a conversation never rest
 
 ## 3. Trust model for confirmation
 
-The MCP server supports checkout today. The Genie approval sequence below is planned for a later phase.
+Phase 4.5 stores the user, conversation, expected turn version, preview, approval stage and eventual order ID with the confirmation in `order_confirmations.data`. The conversation PATCH endpoint cannot change these fields. The host checks that the previous review summary matches the current server preview. The summary omits the address and confirmation ID. The address is returned to the authenticated caller with the full preview.
+
+Genie uses MCP for preview and placement. Authenticated REST reads approval state and handles cancellation, repeating a question and advancing to the extra warning. These routes never place an order. Conversation version checks and the history append occur outside the commerce transaction. A simultaneous history update can therefore produce a conflict even after placement. Recover the receipt using the same conversation. Never retry a placement automatically.
 
 `confirmation_id` proves that **this user's exact cart was previewed**. It does **not** prove that a human said yes, because an LLM can call `preview_order` and `place_order` back to back.
 
 | Client | What enforces human approval |
 |---|---|
-| **Genie** | Host code. `place_order` is blocked until the user approves that preview in a later turn (Confirm button or typed yes). |
+| **Genie** | Host code. `place_order` is blocked until the user approves that preview in a later turn (typed yes). |
 | **External MCP client** | The client's own tool-approval prompt. `place_order` is marked destructive. The server **cannot** verify approval. |
 
 For `high_value_confirmed` and `over_budget_confirmed`, Genie's host **discards whatever the model sends** and sets them only from user approval. External clients pass them themselves; the first call without them fails with an explanation to relay to the user.
@@ -70,11 +72,12 @@ sequenceDiagram
     participant H as Genie host
     participant M as MCP server
     U->>H: order request
-    H->>M: preview_order
+    H->>M: preview_order with next chat version
     M-->>H: confirmation_id, total, ETA, required approvals
     H-->>U: summary, then stop
     U->>H: yes (a new turn)
     opt total above 2000 or over budget
+        H->>M: advance checkout to extra via REST
         H-->>U: ask again, stating why
         U->>H: yes
     end

@@ -17,8 +17,10 @@ import { CommerceError, CommerceService } from '../services/commerce.js';
 import {
   AddCartItemSchema,
   type RunUserOp,
+  checkConversation,
   formatCart,
   formatOrder,
+  formatPreview,
   formatTracking,
   formatSearch,
   mapConstraints,
@@ -98,6 +100,12 @@ const MenuQuerySchema = z.strictObject({
 const AddCartItemBodySchema = AddCartItemSchema;
 
 const EmptyBodySchema = z.strictObject({}).optional();
+
+const CheckoutActionSchema = z.strictObject({
+  version: z.number().int().nonnegative(),
+  confirmation_id: z.string().min(1),
+  action: z.enum(['extra', 'cancel', 'repeat']),
+});
 
 const PlaceOrderBodySchema = z.strictObject({
   confirmation_id: z.string().min(1),
@@ -208,7 +216,35 @@ export async function createApp() {
   // Mount JSON parser only on /api, never on /mcp
   const apiRouter = express.Router();
   apiRouter.use(express.json());
-  apiRouter.use('/conversations', conversationRouter(lookupToken, conversations));
+  // Reuse the conversation router's bearer middleware and UUID parameter validation.
+  const chats = conversationRouter(lookupToken, conversations);
+  const checkout: express.RequestHandler<{ id: string }> = async (req, res) => {
+    const userId: string = res.locals.userId;
+    const id = req.params.id;
+    const parsed = req.method === 'POST' ? CheckoutActionSchema.safeParse(req.body) : undefined;
+    if (parsed && !parsed.success) {
+      res.status(400).json({ error: 'Invalid checkout action' });
+      return;
+    }
+    const input = parsed?.data;
+    try {
+      await checkConversation(conversations, userId, id, input?.version);
+      const current = await runForUser(userId, (user, svc) => input
+        ? svc.advanceCheckout(user, id, input.version, input.confirmation_id, input.action)
+        : svc.checkoutStatus(user, id));
+      res.json({ checkout: current && {
+        conversation_id: current.conversationId,
+        version: current.version,
+        stage: current.stage,
+        preview: formatPreview(current.preview),
+        order_id: current.orderId,
+      } });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  };
+  chats.route('/:id/checkout').get(checkout).post(checkout);
+  apiRouter.use('/conversations', chats);
 
   apiRouter.post('/auth/signup', async (req, res) => {
     const parsed = SignupBodySchema.safeParse(req.body);
@@ -503,7 +539,7 @@ export async function createApp() {
   const handler = createMcpHandler((ctx) => {
     const userId = ctx.authInfo?.extra?.userId as string;
     const server = new McpServer({ name: 'twiggy', version: '0.1.0' });
-    registerTwiggyTools(server, userId, runForUser);
+    registerTwiggyTools(server, userId, runForUser, conversations);
     return server;
   });
   const node = toNodeHandler(handler);

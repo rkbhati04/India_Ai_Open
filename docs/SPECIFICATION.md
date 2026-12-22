@@ -101,8 +101,8 @@ All tools use strict schemas. Service errors contain `code` and `message`. The M
 | `get_menu` | `restaurant_id`, `query?`, `max_price?`, `min_spice?`, `constraints?` | restaurant info and items with `spice_level`, `eta_mins`, `is_safe_for_user` and optional reason |
 | `add_to_cart` | `dish_id`, `quantity?`, `mode` (`add` default, or `set`), `replace_cart?`, `replace_dish_id?`, `expected_items?`, `constraints?` | updated cart |
 | `view_cart` | `constraints?` | items, total, ETA, active constraints |
-| `preview_order` | none required | `confirmation_id`, `expires_at`, items, total, ETA, address, `requires[]`, `warnings[]` |
-| `place_order` | `confirmation_id`, `high_value_confirmed?`, `over_budget_confirmed?` | `order_id`, status, total, ETA |
+| `preview_order` | `checkout?` | `confirmation_id`, `expires_at`, items, total, ETA, address, `requires[]`, `warnings[]` |
+| `place_order` | `confirmation_id`, `high_value_confirmed?`, `over_budget_confirmed?`, `checkout?` | `order_id`, status, total, ETA |
 | `track_order` | `order_id` | status, ETA, timeline, items |
 | `cancel_order` | `order_id`, `reason?` | `CANCELLED`, or error if too late |
 
@@ -141,7 +141,7 @@ Spice levels range from 0 through 5. Search and menu accept `min_spice`, its leg
 
 ## 7. Genie behaviour
 
-### Phase 4.4 chat
+### Phase 4.5 chat
 
 Send a bearer token to the Next.js host with `POST /api/chat`. Start with `{message}` or continue with `{message, conversation_id, version}`. A successful response contains `{reply, trace, tokens, recommendations, conversation_id, version}`. Use the returned version for the next turn.
 
@@ -149,7 +149,16 @@ Gemini receives the latest six complete user/assistant pairs plus structured mem
 
 The host resolves a requested edit in code, checks the live shared cart and calls `add_to_cart` with `expected_items`. Only the host may issue that write. Model lookups use temporary filters. Carry relevant user constraints forward on searches and edits, including diet, excluded allergens, budget and ETA. Commerce enforces the profile and active cart restrictions. Switching chats never restores an earlier cart.
 
-The cart update and history append commit separately. If either conflicts, refresh the conversation and the cart before retrying. A successful cart update can survive a failed history append. Phase 4.4 has no Genie order placement.
+The cart update and history append commit separately. If either conflicts, refresh the conversation and the cart before retrying. A successful cart update can survive a failed history append.
+
+### Checkout protocol
+
+Genie issues `preview_order` with `checkout: {conversation_id, version, constraints?}` where version is the current chat version plus one. For `place_order`, the binding uses the current version and omits constraints. The host obtains the confirmation ID from Twiggy. It never accepts one in a chat request. Unbound MCP clients keep the original contract. A bound confirmation cannot be used without its binding.
+
+- Authenticated `GET /api/conversations/:id/checkout` returns `{checkout: null}` or the latest bound checkout with its preview, conversation ID, version, stage and optional order ID.
+- Authenticated `POST /api/conversations/:id/checkout` takes `{version, confirmation_id, action}`. The allowed actions are `repeat`, `extra` and `cancel`. Repeat preserves the stage, extra requests additional approval, and cancel invalidates the pending preview. Repeat and extra advance the expected chat version. Neither can extend the original five-minute expiry.
+- Chat responses include `checkout.stage` for checkout turns. The stages `confirm` and `extra` include a preview without the confirmation ID. Only a separate affirmative response may advance checkout. A combined budget and high-value warning needs one additional yes. A hard spending limit cannot be approved away.
+- A successful response returns `placed` with the order ID. Other possible chat stages are `cancelled`, `invalid` and `unknown`. For an uncertain result, reload the latest version and request `order status` in the same conversation. This checks the latest bound checkout and tracks its order if available. Never infer success from chat history.
 
 ### Full ordering requirements
 

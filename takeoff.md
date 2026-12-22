@@ -159,3 +159,11 @@ Why: Limit repeated prompt input while retaining references and constraints. Six
 ## D-038 | 2026-12-22 18:33 IST | Codex | Proposed
 Decision: Keep model tools read-only. Resolve supported cart edits in the host using a live cart check and expected_items. Handle direct cart totals from view_cart. Refresh both history and cart after conflicts.
 Why: A live repeat returned 502 on a cart total already available through MCP. The final synthetic six-turn run passed with two model turns. History appends and cart writes remain separate transactions.
+
+## D-039 | 2026-12-22 23:21 IST | Owner | Accepted
+Decision: Phase 4.5 separates checkout approval from writable conversation state. Require a preview, a later explicit yes and one further approval for high value or over budget, combining both warnings.
+Why: An edited transcript or a model tool proposal must never authorize placement.
+
+## D-040 | 2026-12-22 23:21 IST | Codex | Proposed
+Decision: Use optional checkout bindings on existing MCP tools. Persist stage and receipt on the order confirmation JSON. Recover lost placement replies by reading the receipt without retrying placement.
+Why: Preserve external client compatibility and use the existing commerce transaction without a new table. Local tests covered dropped replies and duplicate requests.

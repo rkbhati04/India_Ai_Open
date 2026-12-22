@@ -42,7 +42,10 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [ ] Deploy updated Twiggy and verify saved conversations against Neon through Render.
 - [ ] Signup, login and profile screens.
 - [ ] Streaming chat, tool trace, live cart.
-- [ ] 4.5 Implement and test the **host approval gate** for preview and placement.
+- [x] 4.5.1-3 Bind trusted checkout state to a conversation and return a structured MCP preview.
+- [x] 4.5.4-6 Require explicit approval and a second turn for budget or high-value exceptions, then issue a receipt.
+- [x] 4.5.7-9 Test replay, race, forged history and lost responses locally. Document recovery and deployment.
+- [ ] Verify Phase 4.5 against Render and Neon after deployment.
 - [ ] Evaluate clarification and multi-turn edits across sample intents.
 
 ## Phase 5: Evals (M6)

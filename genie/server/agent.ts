@@ -1,4 +1,5 @@
 import 'server-only';
+import { handleCheckout } from './conversation/checkout';
 import { HistoryError, chatBody, history, rememberRestrictions, tighten, type Choice, type Memory } from './conversation/state';
 import { resolveAction } from './conversation/references';
 import { generateText, stepCountIs, tool } from 'ai';
@@ -131,7 +132,8 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
   const { message } = input;
   return withTwiggy(token, deadline, async client => {
-    const { state, recent, save } = await history(token, input, deadline);
+    const session = await history(token, input, deadline);
+    const { state, recent, save } = session;
     const current = await client.callTool({ name: 'view_cart', arguments: {} });
     if (current.isError) throw new Error('Cart unavailable');
     const cart = cartSchema.parse(current.structuredContent);
@@ -139,8 +141,22 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     const changed = state.cartKey !== undefined && state.cartKey !== snapshot(cart);
     state.cartKey = snapshot(cart);
     rememberRestrictions(message, state, cart.constraints);
-    const action = resolveAction(message, cart, state.recommendations, state.lastDishId, state.pending);
+    const command = message.replace(/^yes,?\s+but\s+/i, '');
+    const action = resolveAction(command, cart, state.recommendations, state.lastDishId, state.pending);
     delete state.pending;
+    const checkoutTrace: Parameters<typeof handleCheckout>[3] = [];
+    const checkout = await handleCheckout(client, session, message, checkoutTrace, action.kind !== 'none');
+    if (checkout) {
+      const { summary, ...response } = checkout;
+      if (checkout.checkout.stage === 'placed' && checkoutTrace.some(t => t.tool === 'place_order')) {
+        delete state.lastDishId;
+        delete state.cartKey;
+        state.constraints = {};
+        state.recommendations = [];
+      }
+      return { ...response, ...await save(summary), tokens: 0, trace: checkoutTrace,
+        cart_checked: true, recommendations: state.recommendations };
+    }
     async function finish(reply: string, tokens = 0) {
       return { reply, tokens, trace, cart_checked: true, recommendations: state.recommendations, ...await save(reply) };
     }

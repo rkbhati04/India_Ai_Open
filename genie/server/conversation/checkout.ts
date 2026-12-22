@@ -1,0 +1,144 @@
+import 'server-only';
+import type { Client } from '@modelcontextprotocol/client';
+import { z } from 'zod';
+import { cartSchema } from '../twiggy';
+import { HistoryError, type history } from './state';
+
+const previewSchema = z.object({
+  confirmation_id: z.string().min(1), expires_at: z.string(),
+  items: cartSchema.shape.items.nonempty(), total: z.number(), eta_mins: z.number(),
+  address: z.string(), warnings: z.array(z.string()),
+  requires: z.array(z.enum(['over_budget_confirmed', 'high_value_confirmed'])),
+});
+const statusSchema = z.object({
+  conversation_id: z.uuid(), version: z.number().int(),
+  stage: z.enum(['confirm', 'extra', 'invalid', 'placed']),
+  preview: previewSchema, order_id: z.string().optional(),
+});
+const orderSchema = z.object({
+  order_id: z.string(), status: z.string(), total: z.number(), eta_mins: z.number(),
+});
+type Preview = z.infer<typeof previewSchema>;
+type Session = Awaited<ReturnType<typeof history>>;
+type Trace = { tool: 'preview_order' | 'place_order' | 'track_order'; input: Record<string, unknown>; ok: boolean }[];
+
+function review(p: Preview, stage: 'confirm' | 'extra') {
+  const { confirmation_id: _private, ...preview } = p;
+  const lines = p.items.map(i => i.quantity + ' x ' + i.name + ' - INR ' + i.line_total);
+  const question = stage === 'extra'
+    ? 'Do you explicitly approve the warnings above and place this INR ' + p.total + ' order?'
+    : 'Do you want to place this order?';
+  // Save a summary without the delivery address. The full preview is returned only to the caller.
+  const summary = [...lines, 'Total INR ' + p.total + '. ETA ' + p.eta_mins + ' min.',
+    ...p.warnings, 'Valid until ' + p.expires_at + '.', question].join('\n');
+  return { reply: 'Deliver to ' + p.address + '\n' + summary, summary, checkout: { stage, preview } };
+}
+
+function notice(stage: string, reply: string) {
+  return { reply, summary: reply, checkout: { stage } };
+}
+function receipt(order: z.infer<typeof orderSchema>) {
+  const reply = 'Order ' + order.order_id + ' (' + order.status + '). Total INR ' + order.total +
+    '. ETA ' + order.eta_mins + ' min.';
+  return { reply, summary: reply, checkout: { stage: 'placed', ...order } };
+}
+
+const expired = () => notice('invalid', 'No current approval. Say "checkout" to review the live cart first.');
+const unknown = () => notice('unknown',
+  'I could not verify placement. Ask for "order status" in this chat before starting another order.');
+
+// This path never asks the model to infer consent or supply checkout arguments.
+export async function handleCheckout(client: Client, session: Session, message: string,
+  trace: Trace, editing: boolean) {
+  const text = message.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
+  const start = /^(?:please )?(?:check ?out|(?:preview|review|place|submit) (?:my |the |this )?order|order (?:now|it|this|my food|my cart|everything)|proceed to checkout)(?: please)?$/.test(text);
+  const yes = !message.includes('?') && /^(?:yes|yes please|yes,? (?:place|confirm) (?:it|(?:the |my )?order)|confirm(?: order)?|go ahead|i confirm)$/.test(text);
+  const cancel = /^(?:no|no thanks|no, thanks|cancel(?: checkout)?|stop|nevermind|never mind)$/.test(text);
+  const status = /^(?:order status|did (?:it|my order) go through|track my order|what(?:'s| is) my order status)$/.test(text);
+  const { binding, state, recent } = session;
+  const previous = recent.at(-1)?.assistant;
+  if (start) {
+    const args = { checkout: { ...binding, version: binding.version + 1, constraints: state.constraints } };
+    const result = await client.callTool({ name: 'preview_order', arguments: args });
+    trace.push({ tool: 'preview_order', input: {}, ok: !result.isError });
+    if (result.isError) {
+      const first = result.content[0];
+      const code = first?.type === 'text' ? JSON.parse(first.text).code : '';
+      return notice('invalid', code === 'EMPTY_CART' ? 'Your cart is empty. What would you like to add?'
+        : 'I could not preview this cart. Check availability, dietary restrictions, budget and ETA before trying again.');
+    }
+    return review(previewSchema.parse(result.structuredContent), 'confirm');
+  }
+
+  const asked = previous?.endsWith('Do you want to place this order?') ||
+    previous?.includes('Do you explicitly approve the warnings above');
+  if (!asked && !status && !yes && !cancel) return;
+  if (!asked && editing && !status) return; // Separate restaurant-switch prompt.
+  const read = async () => statusSchema.nullable().parse((await session.checkout()).checkout);
+  const active = await read();
+  if (active && active.conversation_id !== binding.conversation_id) throw new HistoryError(409);
+  if (asked && yes && active && (active.stage === 'placed' || active.version > binding.version)) {
+    throw new HistoryError(409);
+  }
+  if (status && active?.stage === 'placed' && active.order_id) {
+    const args = { order_id: active.order_id };
+    const result = await client.callTool({ name: 'track_order', arguments: args });
+    trace.push({ tool: 'track_order', input: args, ok: !result.isError });
+    return result.isError ? unknown() : receipt(orderSchema.parse(result.structuredContent));
+  }
+  if (!active || active.stage === 'invalid' || active.stage === 'placed' ||
+      active.version !== binding.version || previous !== review(active.preview, active.stage).summary) {
+    if (editing && !yes) return;
+    if (status) return notice('invalid', 'No verified receipt was found in this chat. Check your orders before retrying.');
+    if (yes || cancel) return expired();
+    return;
+  }
+  const p = active.preview;
+  if (cancel || editing) {
+    await session.checkout('cancel', p.confirmation_id);
+    if (editing && !cancel) return;
+    return notice('cancelled', 'Checkout cancelled. Your cart is unchanged.');
+  }
+  if (!yes) {
+    if (status || /^(?:maybe|how much(?: is it)?|what(?:'s| is) (?:my |the )?(?:cart )?total|repeat|show preview)$/.test(text)) {
+      await session.checkout('repeat', p.confirmation_id);
+      return review(p, active.stage);
+    }
+    await session.checkout('cancel', p.confirmation_id);
+    return notice('cancelled', 'Checkout paused. Nothing was ordered. What would you like to change?');
+  }
+  if (active.stage === 'confirm' && p.requires.length) {
+    await session.checkout('extra', p.confirmation_id);
+    return review(p, 'extra');
+  }
+
+  const flags = {
+    high_value_confirmed: p.requires.includes('high_value_confirmed'),
+    over_budget_confirmed: p.requires.includes('over_budget_confirmed'),
+  };
+  const entry = { tool: 'place_order' as const, input: flags, ok: false };
+  trace.push(entry);
+  try {
+    const result = await client.callTool({ name: 'place_order',
+      arguments: { ...flags, checkout: binding, confirmation_id: p.confirmation_id } });
+    if (result.isError) {
+      const first = result.content[0];
+      const code = first?.type === 'text' ? JSON.parse(first.text).code : '';
+      if (['CHECKOUT_CHANGED', 'CONFIRMATION_USED'].includes(code)) throw new HistoryError(409);
+      if (code === 'INTERNAL_ERROR') return unknown();
+      return expired();
+    }
+    const order = orderSchema.parse(result.structuredContent);
+    entry.ok = true;
+    return receipt(order);
+  } catch (error) {
+    if (error instanceof HistoryError) throw error;
+    // An interrupted HTTP response does not tell us whether the transaction committed.
+    // Never retry placement. Reconcile using the receipt on the same confirmation.
+    const checked = await read().catch(() => null);
+    if (checked?.stage === 'placed' && checked.preview.confirmation_id === p.confirmation_id && checked.order_id) {
+      return receipt({ order_id: checked.order_id, status: 'PLACED', total: p.total, eta_mins: p.eta_mins });
+    }
+    return unknown();
+  }
+}

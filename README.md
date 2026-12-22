@@ -1,8 +1,8 @@
 # Twiggy & Genie: AI-Native Food Delivery
 
-Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its own streaming web agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
+Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its web ordering agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports saved conversations, filtered recommendations and validated cart edits locally. Ordering through chat, the visual interface and evaluations are pending. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports saved conversations, filtered recommendations, validated cart edits and checkout locally. Streaming, the visual interface and evaluations are pending. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 
@@ -43,7 +43,7 @@ npx.cmd tsx --env-file=.env src/server/index.ts
 
 See the [shared rules](docs/SPECIFICATION.md#4-shared-rules) for ETA and IST opening hours. `ORDER_STEP_MS` defaults to 60000. The examples below use Bash syntax with `BASE_URL` set to the server origin.
 
-## Genie host (Phase 4.4)
+## Genie host (Phase 4.5)
 
 Install the root dependencies and dataset as above. From the repository root, run these commands in PowerShell.
 
@@ -85,7 +85,18 @@ $turn = Invoke-RestMethod -Method Post -Uri $url -Headers $headers -ContentType 
 $turn.reply
 ```
 
-Responses include the numbered recommendations, reply, token usage, and tool trace. `cart_checked` records the initial live cart check. The trace shows model-requested reads or the host's edit flow. Genie handles supported English commands such as "make it two", "remove it" and "swap it for something less spicy". A restaurant change requires confirmation. Chat cannot place orders yet.
+Responses include the numbered recommendations, reply, token usage, and tool trace. `cart_checked` records the initial live cart check. The trace shows model-requested reads or the host's edit flow. Genie handles supported English commands such as "make it two", "remove it" and "swap it for something less spicy". A restaurant change requires confirmation.
+
+### Checkout
+
+Continue the same chat with the latest returned conversation ID and version for every message. Use a test account. A successful confirmation creates a simulated order and clears its cart.
+
+1. Send `checkout`. Review the items, total, address, ETA, warnings and expiry in `checkout.preview`.
+2. Send `yes` in a separate message to approve. If the stage is `extra`, read the warnings before sending another yes. Orders above INR 2,000 or the default budget require this additional approval. A hard chat spending limit still blocks checkout.
+3. Send `cancel` before placement to keep the cart. After an edit, request a fresh preview.
+4. After placement, use `order status` in the same chat for the receipt. If the response was lost, reload the conversation version and check status before another checkout. Never automatically repeat placement.
+
+Checkout uses the authenticated Twiggy backend and no Gemini quota. Deploy the Phase 4.5 backend before connecting Genie. Existing databases with the conversation schema need no additional migration.
 
 Twiggy's `GET /api/conversations` lists saved chats and `GET /api/conversations/:id` loads a transcript. All chats share the user's live cart. After a conflict or interrupted edit, refresh history and cart before acting again. The cart change and history append commit separately.
 

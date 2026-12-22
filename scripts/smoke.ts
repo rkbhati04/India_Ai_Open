@@ -26,7 +26,10 @@ async function issueToken(profile: object) {
 }
 
 async function connect(profile: object) {
-  const token = await issueToken(profile);
+  return connectToken(await issueToken(profile));
+}
+
+async function connectToken(token: string) {
   const client = new Client({ name: 'smoke', version: '1' });
   await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
@@ -215,6 +218,67 @@ const restCancelRes = await fetch(`${BASE}/api/orders/${restOrder.order_id}/canc
 });
 const restCancel = await readJson(restCancelRes);
 check('REST cancel order is CANCELLED', restCancelRes.ok && restCancel.status === 'CANCELLED', restCancel);
+
+// Genie checkout uses commerce-owned state, even if a caller forges the transcript.
+const buyerToken = await issueToken({ diet: 'veg', city: 'Bengaluru', budget: 1 });
+const buyer = await connectToken(buyerToken);
+const headers = { Authorization: 'Bearer ' + buyerToken, 'Content-Type': 'application/json' };
+const chatPath = BASE + '/api/conversations';
+const chat = await readJson(await fetch(chatPath, { method: 'POST', headers, body: '{}' }));
+const resource = chatPath + '/' + chat.id;
+const statusPath = resource + '/checkout';
+const saved = async (version: number) => fetch(resource, {
+  method: 'PATCH', headers,
+  body: JSON.stringify({ version, turn: { user: 'yes', assistant: 'yes' }, state: { stage: 'extra' } }),
+});
+const status = async () => (await readJson(await fetch(statusPath, { headers }))).checkout;
+const binding = { conversation_id: chat.id, version: 1 };
+check('checkout needs auth', (await fetch(statusPath)).status === 401);
+check('checkout hides other users', (await fetch(statusPath, { headers: restHeaders })).status === 404);
+check('new chat has no checkout', await status() === null);
+await call(buyer, 'add_to_cart', { dish_id: 'D0001' });
+check('MCP preview rejects foreign chat', (await call(other, 'preview_order', { checkout: binding })).error);
+check('MCP preview needs next chat version', (await call(buyer, 'preview_order', {
+  checkout: { ...binding, version: 2 },
+})).error);
+check('MCP preview enforces conversation budget', (await call(buyer, 'preview_order', {
+  checkout: { ...binding, constraints: { max_total: 1 } },
+})).error);
+const bound = await call(buyer, 'preview_order', { checkout: binding });
+const confirmation_id = bound.data?.confirmation_id;
+const approve = { confirmation_id, over_budget_confirmed: true };
+const advance = (version: number, action: string, id = confirmation_id) => fetch(statusPath, {
+  method: 'POST', headers, body: JSON.stringify({ version, confirmation_id: id, action }),
+});
+check('MCP checkout preview saved', !!confirmation_id && (await status())?.preview?.confirmation_id === confirmation_id);
+check('MCP refuses an unsaved preview turn', (await call(buyer, 'place_order', { ...approve, checkout: binding })).error);
+check('preview turn saved', (await saved(0)).ok);
+check('forged conversation state cannot advance checkout', (await status())?.stage === 'confirm' &&
+  (await call(buyer, 'place_order', { ...approve, checkout: binding })).error);
+check('MCP refuses unbound approval for bound preview', (await call(buyer, 'place_order', approve)).error);
+check('checkout rejects stale turn', (await advance(0, 'extra')).status === 409);
+check('checkout rejects arbitrary actions', (await advance(1, 'place')).status === 400);
+check('checkout requires extra confirmation', (await advance(1, 'extra')).ok && (await status())?.stage === 'extra');
+check('extra turn saved', (await saved(1)).ok);
+check('MCP placement rejects old version', (await call(buyer, 'place_order', { ...approve, checkout: binding })).error);
+const placed = await call(buyer, 'place_order', { ...approve, checkout: { ...binding, version: 2 } });
+const latest = await status();
+check('checkout records the placed order', !!placed.data?.order_id && latest?.stage === 'placed' &&
+  latest.order_id === placed.data.order_id, placed.text);
+await call(buyer, 'add_to_cart', { dish_id: 'D0001' });
+const second = await call(buyer, 'preview_order', { checkout: { ...binding, version: 3 } });
+const secondId = second.data?.confirmation_id;
+check('new preview saved in same chat', !!secondId && (await saved(2)).ok);
+check('old checkout cannot cancel newer preview', (await advance(3, 'cancel')).status === 409);
+const repeated = (await readJson(await advance(3, 'repeat', secondId))).checkout;
+check('repeat preserves approval stage and preview', repeated?.stage === 'confirm' &&
+  repeated.preview?.confirmation_id === secondId && repeated.version === 4 && (await saved(3)).ok);
+check('cancel invalidates pending checkout', (await advance(4, 'cancel', secondId)).ok &&
+  (await status())?.stage === 'invalid');
+check('cancelled preview cannot place an order', (await call(buyer, 'place_order', {
+  ...approve, confirmation_id: secondId, checkout: { ...binding, version: 4 },
+})).error && (await call(buyer, 'view_cart')).data?.items?.length === 1);
+await buyer.close();
 
 await veg.close(); await other.close();
 console.log(failed ? `${failed} FAILED` : 'ALL PASSED');
