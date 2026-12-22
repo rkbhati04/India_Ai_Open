@@ -497,6 +497,23 @@ export async function createApp() {
     }
   });
 
+  apiRouter.get('/orders', async (req, res) => {
+    const owner = await lookupToken(extractBearer(req));
+    res.set('Cache-Control', 'private, no-store');
+    if (!owner) {
+      res.status(401).json({ error: 'Unauthorized' });
+      return;
+    }
+    try {
+      const orders = await runForUser(owner.id, (user, svc) => svc.listOrders(user));
+      res.json({ orders: orders.map(order => ({
+        ...formatTracking(order), restaurant: order.restaurant.name, created_at: order.createdAt,
+      })) });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
   apiRouter.get('/orders/:id', async (req, res) => {
     const currentUser = await lookupToken(extractBearer(req));
     if (!currentUser) {

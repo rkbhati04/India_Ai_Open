@@ -209,6 +209,21 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     }
 
     const choices: Choice[] = [];
+    // Menu controls use the same safe MCP search and display order as chat.
+    const browse = message.match(/^Browse menu(?: for (.{1,100}))?$/i);
+    if (browse) {
+      const args = { ...lookup({ query: browse[1] }, state), open_only: true, limit: 8 };
+      const result = await client.callTool({ name: 'search_restaurants', arguments: args });
+      trace.push({ tool: 'search_restaurants', input: args, ok: !result.isError });
+      if (result.isError) throw new Error('Search failed');
+      const groups = searchOutput.parse(result.structuredContent).restaurants;
+      const matches = groups.flatMap(r => r.dishes.map(d => ({
+        dish_id: d.dish_id, name: d.name, restaurant: r.name, restaurant_id: r.restaurant_id,
+        price: d.price, eta_mins: d.eta_mins, spice_level: d.spice_level,
+      })));
+      state.recommendations = matches.slice(0, 8);
+      return finish(display(state.recommendations) || 'No matching dishes nearby. Try a different search.');
+    }
     const result = await generateText({
       model: genieModel(),
       system: 'You are Genie, a read-only food assistant. Use tools for all food, cart and order facts. ' +

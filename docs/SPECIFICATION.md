@@ -70,6 +70,7 @@ The cart hash covers restaurant, dish IDs, quantities, prices, total, address, c
 - `GET /api/restaurants` (search filters), `GET /api/restaurants/:id/menu`
 - `GET /api/cart`, `POST /api/cart/items`
 - `POST /api/orders/preview`, `POST /api/orders`
+- `GET /api/orders` returns the authenticated user's orders newest first with line items, status, restaurant and creation time.
 - `GET /api/orders/:id`, `POST /api/orders/:id/cancel`
 
 All except signup, login and eval token need a bearer token. Commerce routes call the same services as the MCP tools.
@@ -140,6 +141,10 @@ Spice levels range from 0 through 5. Search and menu accept `min_spice`, its leg
 **Regression example.** Preview eight Jeera Rice (INR 2,176), then change to one (INR 272). Submitting the old ID returns `CART_CHANGED`. Restoring eight portions or sending both approval flags cannot revive it. A failed approval check alone leaves the preview available until an edit, successful placement or expiry.
 
 ## 7. Genie behaviour
+
+### Phase 4.6 browser actions
+
+The root UI uses same-origin POST requests to `/api/web/[action]` with `X-Twiggy: web`. Actions include guest, login, signup, logout, profile, update, chats, history, chat, cart, orders and cancel. Account switches start a separate session. Browser chat retains the model-independent approval flow. The menu command `Browse menu for Dosa` searches open restaurants using the active dietary controls.
 
 ### Phase 4.5 chat
 

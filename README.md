@@ -2,13 +2,13 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its web ordering agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports saved conversations, filtered recommendations, validated cart edits and checkout locally. Streaming, the visual interface and evaluations are pending. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports saved conversations, filtered recommendations, validated cart edits and checkout locally. The responsive ordering interface is available locally. Streaming and evaluation results are pending. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 
 1. **Commerce backend:** users, restaurants, dishes, carts, orders and an order-status simulator.
 2. **MCP server (`/mcp`):** Streamable HTTP, per-user bearer token, 8 typed tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-3. **Genie host:** Next.js server routes for health, authenticated cart reads and multi-turn chat via MCP. Streaming chat and the live cart panel are planned.
+3. **Genie host:** Next.js server routes for health, authenticated cart reads and multi-turn chat via MCP. Includes profile settings, menu search, tool traces, a cart and order history.
 
 ## Docs
 
@@ -43,7 +43,7 @@ npx.cmd tsx --env-file=.env src/server/index.ts
 
 See the [shared rules](docs/SPECIFICATION.md#4-shared-rules) for ETA and IST opening hours. `ORDER_STEP_MS` defaults to 60000. The examples below use Bash syntax with `BASE_URL` set to the server origin.
 
-## Genie host (Phase 4.5)
+## Genie web app (Phase 4.6)
 
 Install the root dependencies and dataset as above. From the repository root, run these commands in PowerShell.
 
@@ -57,9 +57,18 @@ Pop-Location
 
 The integration tests use the production build and start both services on temporary loopback ports. They use the root project's `tsx` and in-memory Twiggy. Rebuild before testing changes.
 
-For development, run Twiggy on port 3000. In a second terminal run `npm.cmd --prefix genie run dev`. Check `http://localhost:3001/api/health` for Genie liveness. The root page is pending UI approval.
+For development, run Twiggy on port 3000. In a second terminal run `npm.cmd --prefix genie run dev`. Check `http://localhost:3001/api/health` for Genie liveness. Open [Twiggy & Genie](http://localhost:3001) to use the app.
 
 `GET http://localhost:3001/api/cart` accepts a Twiggy bearer token and calls `view_cart` on the configured server. Use a token issued by that same backend. To change the server, set `TWIGGY_BASE_URL` in `genie/.env.local` using `genie/.env.example`. Keep backend database credentials out of Genie.
+
+### Browser walkthrough
+
+Start the local in-memory backend from the repository root with `node --import tsx src/server/index.ts` and no DATABASE_URL. Set `TWIGGY_BASE_URL=http://127.0.0.1:3000` for local development. Use a separate terminal to start Genie. Restarting the in-memory backend clears accounts, chats and orders.
+
+1. Sign up, sign in or choose a food photo to start a guest session with a vegetarian profile in Bengaluru and an INR 500 budget. Change these defaults in Genie preferences before searching if needed. A guest session uses the evaluation token endpoint and its rate limit. Switching accounts does not migrate guest data.
+2. Try **Dosa** or **Browse menu** for real local catalog results without Gemini. The free-text assistant and suggestion prompts require the configured Gemini key. Review the dish, restaurant, price and ETA before adding. Photos illustrate categories and are independent of restaurant data.
+3. Use the cart to change quantities, review the order and confirm separately. On narrow screens, use the header bag and the chats menu. The Orders panel polls every 12 seconds while open.
+4. To run optional visual smoke tests with Chrome installed, install Playwright locally in Genie without changing the lockfile using `npm.cmd install --no-save --package-lock=false playwright` and run `node --import tsx --test tests/browser.mjs` from `genie/` after a build. The fixture uses isolated local services and saves screenshots in the system temp directory.
 
 ### Optional live Gemini check
 
@@ -96,7 +105,7 @@ Continue the same chat with the latest returned conversation ID and version for 
 3. Send `cancel` before placement to keep the cart. After an edit, request a fresh preview.
 4. After placement, use `order status` in the same chat for the receipt. If the response was lost, reload the conversation version and check status before another checkout. Never automatically repeat placement.
 
-Checkout uses the authenticated Twiggy backend and no Gemini quota. Deploy the Phase 4.5 backend before connecting Genie. Existing databases with the conversation schema need no additional migration.
+Checkout uses the authenticated Twiggy backend and no Gemini quota. Deploy the Phase 4.6 backend before connecting Genie. Existing databases with the conversation schema need no additional migration.
 
 Twiggy's `GET /api/conversations` lists saved chats and `GET /api/conversations/:id` loads a transcript. All chats share the user's live cart. After a conflict or interrupted edit, refresh history and cart before acting again. The cart change and history append commit separately.
 
@@ -157,3 +166,13 @@ Clients that only support OAuth are not supported.
 | Average tool calls | not yet measured |
 | Average latency | not yet measured |
 | Average cost per intent | not yet measured |
+### Food photography
+
+The following representative photographs are from Unsplash and are covered by the [Unsplash License](https://unsplash.com/license).
+
+- [dosa.jpg](https://unsplash.com/photos/a-delicious-dosa-is-served-with-sides-3qHDm3IQCUs)
+- [paneer.jpg](https://unsplash.com/photos/paneer-tikka-with-onion-rings-WwmZjy-nVPs)
+- [biryani.jpg](https://unsplash.com/photos/vegetable-paneer-biryani-lunch-bowl-EE6nlhmmhJo)
+- [curry.jpg](https://unsplash.com/photos/a-pan-of-food-0aoa87mpy18)
+- [thali.jpg](https://unsplash.com/photos/a-tray-of-food-u8oFTbtcTQM)
+- [rice.jpg](https://unsplash.com/photos/a-wooden-bowl-with-rice-on-a-table-EVNL45JMmGE)

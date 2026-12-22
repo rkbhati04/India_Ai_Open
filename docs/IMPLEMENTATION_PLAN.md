@@ -40,8 +40,8 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] 4.4.9 Document history, edits and verification.
 - [ ] Before final prototype compare the temporary six-turn window against shorter, longer and token-budgeted histories. Measure older-reference accuracy, violations, input tokens and latency.
 - [ ] Deploy updated Twiggy and verify saved conversations against Neon through Render.
-- [ ] Signup, login and profile screens.
-- [ ] Streaming chat, tool trace, live cart.
+- [x] 4.6 Responsive desktop and mobile ordering, signup, login, preferences, menu, tool trace, cart and orders.
+- [ ] Stream chat responses and push order updates into chat.
 - [x] 4.5.1-3 Bind trusted checkout state to a conversation and return a structured MCP preview.
 - [x] 4.5.4-6 Require explicit approval and a second turn for budget or high-value exceptions, then issue a receipt.
 - [x] 4.5.7-9 Test replay, race, forged history and lost responses locally. Document recovery and deployment.

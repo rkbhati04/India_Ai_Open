@@ -15,8 +15,11 @@
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.148",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
     "@modelcontextprotocol/client": "2.6.0",
     "ai": "7.1.17",
+    "lucide-react": "^1.95.0",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",

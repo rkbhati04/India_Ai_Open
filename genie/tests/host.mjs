@@ -248,3 +248,30 @@ test('constraints survive clarification even if the next tool call omits them', 
   assert.ok(result.recommendations.length);
   assert.ok(result.recommendations.every(d => d.price <= 400 && d.eta_mins <= 40));
 });
+
+test('browser sessions are HTTP-only and restricted to the same origin and owner', async () => {
+  async function request(action, body, cookie, source = origin) {
+    return fetch(origin + '/api/web/' + action, {
+      method: 'POST', body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', 'X-Twiggy': 'web', Origin: source, ...(cookie && { cookie }) },
+    });
+  }
+  const profile = { diet: 'veg', city: 'Bengaluru', budget: 500 };
+  assert.equal((await request('guest', profile, '', 'https://example.com')).status, 403);
+  const guest = await request('guest', profile);
+  assert.deepEqual(await guest.json(), { ok: true });
+  const session = guest.headers.get('set-cookie');
+  assert.match(session, /HttpOnly/i);
+  assert.match(session, /SameSite=strict/i);
+  const cookie = session.split(';')[0];
+  assert.equal((await request('orders', {})).status, 401);
+  assert.equal((await request('place_order', {}, cookie)).status, 404);
+  const menu = await request('chat', { message: 'Browse menu for Dosa' }, cookie);
+  const data = await menu.json();
+  assert.equal(data.tokens, 0);
+  assert.ok(data.recommendations.length > 0);
+  assert.ok(data.recommendations.every(d => /dosa/i.test(d.name) || /dosa/i.test(d.restaurant)));
+  assert.deepEqual(await (await request('orders', {}, cookie)).json(), { orders: [] });
+  const logout = await request('logout', {}, cookie);
+  assert.match(logout.headers.get('set-cookie'), /Max-Age=0/i);
+});

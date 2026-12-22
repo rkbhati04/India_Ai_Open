@@ -17,6 +17,12 @@ flowchart LR
     History --> DB
 ```
 
+### Browser client (Phase 4.6)
+
+Next serves the ordering interface at `/`. Browser requests use same-origin POST actions under `/api/web/[action]` with the X-Twiggy header. The server exchanges login, signup or guest credentials for an HTTP-only, SameSite Strict session cookie with a one-day lifetime. HTTPS sets the Secure flag. Sign out clears the cookie. The existing direct bearer APIs remain available.
+
+The browser can request chat turns, cart reads, history, account settings, order history and cancellation. Placement always passes through the chat approval gate. Photo shortcuts issue deterministic menu searches via MCP. Free-text requests can use Gemini. React renders dish and restaurant text as plain text. The cart refreshes after a turn, a chat switch or a window focus event. The order list polls while open. Tool traces appear with completed replies. Token streaming remains pending.
+
 ### Genie host boundary (Phase 4.1)
 
 The Next.js application in `genie/` has an independent dependency lockfile. The diagram includes planned agent functionality. Today `GET /api/cart` creates a request-scoped MCP client with the caller's bearer token, calls only `view_cart` without arguments, validates the structured response and closes the client. It never takes a destination URL, user ID or tool name from the browser. Responses are private and uncached. Missing or rejected tokens return 401. Upstream failures return a generic 502.

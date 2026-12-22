@@ -167,3 +167,11 @@ Why: An edited transcript or a model tool proposal must never authorize placemen
 ## D-040 | 2026-12-22 23:21 IST | Codex | Proposed
 Decision: Use optional checkout bindings on existing MCP tools. Persist stage and receipt on the order confirmation JSON. Recover lost placement replies by reading the receipt without retrying placement.
 Why: Preserve external client compatibility and use the existing commerce transaction without a new table. Local tests covered dropped replies and duplicate requests.
+
+## D-041 | 2026-12-22 23:48 IST | Owner | Accepted
+Decision: Implement the D-030 visual direction with a three-column desktop and responsive mobile ordering flow.
+Why: The owner approved frontend implementation.
+
+## D-042 | 2026-12-22 23:48 IST | Codex | Proposed
+Decision: Use same-origin HTTP-only sessions, explicit guest interactions backed by the existing test token route, MCP menu shortcuts and order history polling while the panel is open.
+Why: Keep tokens out of browser JavaScript and support a complete menu-to-checkout demo without consuming Gemini quota. Guest sessions start with a vegetarian Bengaluru profile and INR 500 budget. Free-text prompts still use the configured provider.
