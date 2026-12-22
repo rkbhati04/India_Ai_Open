@@ -25,11 +25,12 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] Preview and atomic place; high-value and budget approvals.
 - [x] Time-based simulator, track, cancel.
 - [x] Descriptions excluded from all tool output; test the 8 injected restaurants.
-- [ ] Verify from Cursor or Claude Desktop.
+- [x] Cursor called view_cart and search_restaurants against Render.
 
 ## Phase 4: Genie (M4, G1)
 - [x] 4.1 Next.js host, health route and authenticated MCP cart read with isolation tests.
-- [ ] 4.2 Integrate Gemini 3.5 Flash-Lite through Vercel AI SDK and verify free-tier tool calling.
+- [x] 4.2 Integrate Gemini 3.5 Flash-Lite through Vercel AI SDK and verify live tool selection.
+- [ ] 4.3 Connect the model to MCP via the host and test read-only tool execution.
 - [ ] Signup, login and profile screens.
 - [ ] Streaming chat, tool trace, live cart.
 - [ ] Agent loop and **host approval gate**.

@@ -15,7 +15,7 @@
 
 ## 2. Stack
 
-The backend uses TypeScript, Node.js, Express, MCP TypeScript SDK v2, Zod and PostgreSQL via `pg`. Genie is planned around Next.js and the Vercel AI SDK. The model provider is still open.
+The backend uses TypeScript, Node.js, Express, MCP TypeScript SDK v2, Zod and PostgreSQL via `pg`. Genie uses Next.js, the Vercel AI SDK and Gemini 3.5 Flash-Lite (`gemini-3.5-flash-lite`). The model runs through a server-only provider.
 
 ## 3. Data model
 

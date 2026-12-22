@@ -2,7 +2,7 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its own streaming web agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie has a Next.js host with authenticated cart reads. Chat, the visual interface and the evaluation runner are pending. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports authenticated cart reads and a standalone Gemini tool-selection check. Chat, the visual interface and the evaluation runner are pending. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 
@@ -43,7 +43,7 @@ npx.cmd tsx --env-file=.env src/server/index.ts
 
 See the [shared rules](docs/SPECIFICATION.md#4-shared-rules) for ETA and IST opening hours. `ORDER_STEP_MS` defaults to 60000. The examples below use Bash syntax with `BASE_URL` set to the server origin.
 
-## Genie host (Phase 4.1)
+## Genie host (Phases 4.1 and 4.2)
 
 Install the root dependencies and dataset as above. From the repository root, run these commands in PowerShell.
 
@@ -60,6 +60,14 @@ The integration tests use the production build and start both services on tempor
 For development, run Twiggy on port 3000. In a second terminal run `npm.cmd --prefix genie run dev`. Check `http://localhost:3001/api/health` for Genie liveness. The root page is pending UI approval.
 
 `GET http://localhost:3001/api/cart` accepts a Twiggy bearer token and calls `view_cart` on the configured server. Use a token issued by that same backend. To change the server, set `TWIGGY_BASE_URL` in `genie/.env.local` using `genie/.env.example`. Keep backend database credentials out of Genie.
+
+### Optional live Gemini check
+
+After installing both packages, set `GEMINI_API_KEY` in the ignored `genie/.env.local` file. Keep `GEMINI_MODEL=gemini-3.5-flash-lite`. Use the server-side names from `genie/.env.example` and never expose the key through a public environment variable.
+
+Run `npm.cmd --prefix genie run check:gemini` from the repository root to send one synthetic cart question to Google. This consumes API quota on the configured project. The check passes if Gemini selects `view_cart` with empty arguments from two available tools. It prints token usage and does not execute any tool or send user data. Check project limits in [Google AI Studio](https://aistudio.google.com/rate-limit).
+
+The normal test command uses a simulated Google response. It requires no Gemini credentials or quota.
 
 ## Get a test token
 

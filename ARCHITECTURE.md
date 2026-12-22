@@ -21,6 +21,10 @@ The Next.js application in `genie/` has an independent dependency lockfile. The 
 
 `GET /api/health` checks the Genie process only. Run the production integration tests for an end-to-end check against local Twiggy.
 
+### Model provider (Phase 4.2)
+
+`genie/server/gemini.ts` reads the key on demand and creates a server-only Google provider pinned to Gemini 3.5 Flash-Lite. The separate `check:gemini` command tests a single model decision with no execution handlers, automatic retries or user credentials in the prompt. Only the host may authorize and execute MCP operations. Connecting model proposals to live tools is the next milestone.
+
 ## 2. Principles
 
 1. **One path:** Genie reads and changes carts and orders only through `/mcp`.

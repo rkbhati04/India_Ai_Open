@@ -131,3 +131,7 @@ Why: Owner approved the layout direction and wants to supply final styling. The 
 ## D-031 | 2026-12-22 15:42 IST | Codex | Proposed
 Decision: Isolate the Next.js host in genie/ with a separate package and lockfile on port 3001. Start with request-scoped, bearer-authenticated view_cart via MCP and a local health endpoint.
 Why: Preserve the Render backend build and verify user isolation before introducing the agent. Keep the visual frontend for the owner's design checkpoint.
+
+## D-032 | 2026-12-22 17:02 IST | Codex | Proposed
+Decision: Keep the D-029 provider server-only. Validate model selection with an opt-in single-request check and mock the provider during automated tests.
+Why: Verify Gemini access and tool arguments independently of MCP execution and avoid consuming quota during routine testing.
