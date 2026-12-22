@@ -159,3 +159,92 @@ test('parallel cart reads use MCP and stay isolated despite query overrides', as
   assert.ok(calls.length >= 2 && calls.every(path => path === '/mcp'));
   assert.equal((await fetch(origin + '/api/cart', { method: 'POST', headers: a })).status, 405);
 });
+
+function nextTurn(previous, message) {
+  return { message, conversation_id: previous.conversation_id, version: previous.version };
+}
+async function turn(h, previous, message) {
+  const r = await chat(h, previous ? nextTurn(previous, message) : { message });
+  assert.equal(r.status, 200, message);
+  return r.json();
+}
+
+test('older references and limits survive the six-turn prompt window', async () => {
+  const h = await user('nonveg');
+  propose = () => [{ functionCall: { name: 'search_restaurants',
+    args: { query: 'Jeera Rice', diet: 'veg', exclude_allergens: ['peanuts'] } } }];
+  let t = await turn(h, null, 'marker-ancient Jeera Rice from Tadka Cafe 73 under 300');
+  assert.equal(t.recommendations[0].price, 272);
+  propose = () => [{ text: 'Which cuisine?' }];
+  for (let i = 0; i < 7; ++i) t = await turn(h, t, 'chat-message-' + i);
+  const payload = JSON.stringify(prompts.at(-1));
+  assert.ok(!payload.includes('marker-ancient') && payload.includes('chat-message-0'));
+  assert.ok(payload.includes('peanuts'));
+  const added = await turn(h, t, 'add the first one');
+  assert.match(added.reply, /272/);
+  assert.equal(added.tokens, 0);
+  assert.equal((await chat(h, nextTurn(t, 'add the first one'))).status, 409);
+  assert.equal((await chat(await user('veg'), nextTurn(added, 'make it two'))).status, 404);
+  const denied = await turn(h, added, 'make it two');
+  assert.match(denied.reply, /budget/);
+  assert.equal(denied.trace.at(-1).ok, false);
+  const saved = await (await fetch(backend + '/api/conversations/' + t.conversation_id, { headers: h })).json();
+  assert.equal(saved.messages.length, 10);
+  const total = await turn(h, denied, 'What is my cart total now?');
+  assert.match(total.reply, /272/);
+  assert.equal(total.tokens, 0);
+  assert.deepEqual(total.trace.map(t => t.tool), ['view_cart']);
+  const cart = await (await fetch(origin + '/api/cart', { headers: h })).json();
+  assert.equal(cart.total, 272);
+  assert.equal(cart.constraints.diet, 'veg');
+  assert.deepEqual(cart.constraints.allergens, ['peanut']);
+});
+
+test('two chats share a cart and an old conversation cannot overwrite later edits', async () => {
+  const h = await user('veg');
+  propose = () => [{ functionCall: { name: 'search_restaurants', args: { query: 'Jeera Rice' } } }];
+  const search = await turn(h, null, 'Show Jeera Rice');
+  const a = await turn(h, search, 'add the first one');
+  const b = await turn(h, null, 'make it two');
+  assert.notEqual(a.conversation_id, b.conversation_id);
+  assert.match(b.reply, /2 x /);
+  const stale = await turn(h, a, 'remove it');
+  assert.match(stale.reply, /cart changed/);
+  assert.equal(stale.trace.length, 1);
+  const race = await Promise.all([1,2].map(() => chat(h, nextTurn(b, 'add one more'))));
+  assert.deepEqual(race.map(r => r.status).sort(), [200,409]);
+  const cart = await (await fetch(origin + '/api/cart', { headers: h })).json();
+  assert.equal(cart.items[0].quantity, 3);
+  assert.match((await turn(h, null, 'remove it')).reply, /empty/);
+});
+
+test('a milder replacement waits for selection and uses one atomic cart edit', async () => {
+  const h = await user('nonveg');
+  propose = () => [{ functionCall: { name: 'get_menu', args: { restaurant_id: 'R073' } } }];
+  const menu = await turn(h, null, 'Show the menu at Tadka Cafe 73');
+  const hot = menu.recommendations.reduce((a,b) => a.spice_level > b.spice_level ? a : b);
+  const first = await turn(h, menu, 'add ' + hot.dish_id);
+  assert.equal(first.trace.at(-1).ok, true);
+  const options = await turn(h, first, 'swap it for something less spicy');
+  assert.equal(options.trace.at(-1).tool, 'get_menu');
+  assert.ok(options.recommendations.length > 0);
+  assert.ok(options.recommendations.every(d => d.spice_level < hot.spice_level));
+  const replaced = await turn(h, options, 'the first one');
+  assert.deepEqual(replaced.trace.map(t => t.tool), ['view_cart', 'add_to_cart']);
+  assert.equal(replaced.trace.at(-1).input.replace_dish_id, hot.dish_id);
+  const current = await (await fetch(origin + '/api/cart', { headers: h })).json();
+  assert.deepEqual(current.items.map(i => i.dish_id), [options.recommendations[0].dish_id]);
+});
+
+test('constraints survive clarification even if the next tool call omits them', async () => {
+  const h = await user('nonveg');
+  propose = () => [{ text: 'Which cuisine?' }];
+  const start = await turn(h, null, 'Veg only, no peanuts, within 40 minutes, budget 400');
+  propose = () => [{ functionCall: { name: 'search_restaurants', args: { diet: 'nonveg', max_price: 900 } } }];
+  const result = await turn(h, start, 'Anything nearby');
+  assert.deepEqual(result.trace[0].input.constraints, {
+    diet: 'veg', exclude_allergens: ['peanuts'], max_total: 400, max_eta_mins: 40,
+  });
+  assert.ok(result.recommendations.length);
+  assert.ok(result.recommendations.every(d => d.price <= 400 && d.eta_mins <= 40));
+});

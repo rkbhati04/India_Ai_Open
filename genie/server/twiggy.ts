@@ -9,6 +9,7 @@ export const cartSchema = z.object({
     name: z.string(),
     quantity: z.number().int().positive(),
     price: z.number(),
+    spice_level: z.number().optional(),
     line_total: z.number(),
   })),
   total: z.number(),
@@ -21,7 +22,7 @@ export const cartSchema = z.object({
   }),
 });
 
-function mcpEndpoint() {
+export function mcpEndpoint() {
   const base = new URL(process.env.TWIGGY_BASE_URL ?? 'http://127.0.0.1:3000');
   const local = ['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname);
   if (base.protocol !== 'https:' && !(local && base.protocol === 'http:')) {

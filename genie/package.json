@@ -10,7 +10,7 @@
     "build": "next build",
     "start": "next start -p 3001",
     "check:agent": "node --import tsx --env-file-if-exists=.env.local --test tests/live-agent.mjs",
-    "test": "node --conditions=react-server --import tsx --test tests/gemini.mjs && node --import tsx --test tests/host.mjs",
+    "test": "node --conditions=react-server --import tsx --test tests/gemini.mjs tests/references.mjs && node --import tsx --test tests/host.mjs",
     "check:gemini": "node --conditions=react-server --import tsx --env-file-if-exists=.env.local scripts/check-gemini.ts"
   },
   "dependencies": {

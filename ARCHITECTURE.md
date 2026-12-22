@@ -7,12 +7,14 @@ flowchart LR
     Ext["External MCP clients"] -->|"Streamable HTTP + bearer"| Auth
     Web["Genie web app"] --> Host["Genie host<br/>(agent loop + approval gate)"]
     Host -->|"Streamable HTTP + bearer"| Auth
+    Host -->|"Conversation REST + bearer"| History["Conversation store"]
     subgraph MCP["MCP server /mcp"]
         Auth["Bearer auth"] --> Tools["8 typed tools"]
     end
     Tools --> Svc["Commerce services<br/>(all guardrails)"]
     API["REST API"] --> Svc
     Svc --> DB[("Database")]
+    History --> DB
 ```
 
 ### Genie host boundary (Phase 4.1)
@@ -25,11 +27,21 @@ The Next.js application in `genie/` has an independent dependency lockfile. The 
 
 `genie/server/gemini.ts` reads the key on demand and creates a server-only Google provider pinned to Gemini 3.5 Flash-Lite. The separate `check:gemini` command tests a single model decision with no execution handlers, automatic retries or user credentials in the prompt. Only the host may authorize and execute MCP operations. The separate chat route executes a limited set of tools.
 
-### Read-only chat (Phase 4.3)
+### Model access and host actions (Phases 4.3 and 4.4)
 
-`POST /api/chat` validates the message and connects to MCP with the caller's token before invoking Gemini. Each turn has one MCP client, up to four model steps, up to four tool calls including parallel proposals and a 90-second deadline. The SDK passes validated tool outputs back to Gemini for the final answer. No conversation history is stored.
+`POST /api/chat` validates the message and uses the caller's bearer token for Twiggy. The model loop has up to four model steps, up to four tool calls including parallel proposals and a 90-second deadline. The SDK passes validated tool outputs back to Gemini. The host renders numbered choices from catalog results so displayed positions match saved IDs. An initial view_cart check runs outside the model loop. Direct cart totals use that result.
 
-The host registers only `search_restaurants`, `get_menu`, `view_cart` and `track_order`. It forces open-only search and safe-only menus. When dietary filters are supplied it sets `temporary_filters` itself, so search and menu lookups cannot update stored constraints. Output schemas exclude restaurant descriptions. Unknown calls, tool errors and incomplete results fail closed. HTTP 400 indicates invalid input, 401 authentication failure, 429 a model rate limit and 502 a failed turn. No placement tool is registered.
+Gemini can call only `search_restaurants`, `get_menu`, `view_cart` and `track_order`. The host forces open-only search and safe-only menus. Model-supplied dietary filters use `temporary_filters` so lookups cannot change stored constraints. Output schemas exclude restaurant descriptions. Unknown calls, tool errors and incomplete results fail closed. HTTP 400 indicates invalid input, 401 authentication failure, 404 missing or inaccessible history, 409 stale state, 429 a model rate limit and 502 a failed turn.
+
+Only deterministic host code can issue `add_to_cart` for a user edit. It resolves references against recommendations and the live cart, asking one clarifying question when the target is ambiguous. It sends the observed dish IDs and quantities as `expected_items`. For a swap it also sends `replace_dish_id`. Commerce checks the snapshot and validates the resulting cart before committing either side of the swap. Phase 4.4 cannot place orders.
+
+### Saved conversations and the shared cart (Phase 4.4)
+
+Twiggy exposes [conversation endpoints](docs/SPECIFICATION.md#saved-conversations) alongside commerce REST. The bearer identifies the owner of every query. Neon PostgreSQL stores multiple chats per user. Local memory mode loses chats on restart. Each completed turn appends a user and assistant pair and replaces structured state in one update conditional on the owner's conversation ID and version.
+
+**Temporary context policy.** Keep the full transcript, but send Gemini only the six most recent complete exchanges plus structured memory. This limits repeated input tokens while retaining recent wording, recommendation references and constraints. Six is a starting assumption. Before the final prototype, compare longer conversations and different context sizes for reference accuracy, constraint retention, token use and latency.
+
+Every chat shares the user's single live cart. Opening a conversation never restores a cart. Treat saved text and state as untrusted hints. Neither can authorize a write, establish approval or bypass a profile check. Cart edits and conversation appends are separate transactions. A cart edit can succeed even when the subsequent history update conflicts. On a conflict, reload both resources and review the current cart before issuing another edit. Blind retries could duplicate an addition.
 
 ## 2. Principles
 
@@ -40,6 +52,8 @@ The host registers only `search_restaurants`, `get_menu`, `view_cart` and `track
 5. **Stateless MCP:** state is keyed by user, never by MCP session. Use TypeScript SDK v2 `createMcpHandler`, which serves the 2026-07-28 protocol and older clients.
 
 ## 3. Trust model for confirmation
+
+The MCP server supports checkout today. The Genie approval sequence below is planned for a later phase.
 
 `confirmation_id` proves that **this user's exact cart was previewed**. It does **not** prove that a human said yes, because an LLM can call `preview_order` and `place_order` back to back.
 

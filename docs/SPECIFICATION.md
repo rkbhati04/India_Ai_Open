@@ -46,6 +46,7 @@ The backend uses TypeScript, Node.js, Express, MCP TypeScript SDK v2, Zod and Po
 | `users` | ID, email and password hash plus a JSONB profile containing city, address, optional coordinates, diet, allergens, default budget and eval status. Eval accounts have null credentials. |
 | `api_tokens` | Token hash, user ID and expiry (30 days). |
 | `carts` | One row per user. JSONB holds restaurant ID, dish quantities and chat constraints. Prices come from the catalog. |
+| `conversations` | UUID, owner, title, integer version, creation and update timestamps, JSONB turn pairs and structured state. Many conversations share one user's cart. |
 | `order_confirmations` | ID, user ID and JSONB containing the cart hash, totals, ETA, delivery details, approval requirements, expiry, used flag and optional `invalidatedByCartEdit` flag. |
 | `orders` | ID, user ID and JSONB containing restaurant, line items, total, ETA, delivery details and timestamps. |
 
@@ -71,9 +72,22 @@ The cart hash covers restaurant, dish IDs, quantities, prices, total, address, c
 - `POST /api/orders/preview`, `POST /api/orders`
 - `GET /api/orders/:id`, `POST /api/orders/:id/cancel`
 
-All except signup, login and eval token need a bearer token. They call the same services as the MCP tools.
+All except signup, login and eval token need a bearer token. Commerce routes call the same services as the MCP tools.
 
 **Fixed by the brief, do not rename:** `/api/eval/token`, `/mcp`, and the eight tool names.
+
+### Saved conversations
+
+Twiggy scopes each route to the bearer token's owner. A summary contains `{id, title, version, updatedAt}`. A full conversation also includes `messages` (ordered pairs of `{user, assistant}`) and `state` (a JSON object).
+
+| Twiggy endpoint | Request and response |
+|---|---|
+| `POST /api/conversations` | Optional `{title}` of 1–120 characters. Returns 201 with an empty conversation at version 0. The default title is `New chat`. |
+| `GET /api/conversations` | Returns `{conversations: [...]}` containing summaries ordered by most recent update. |
+| `GET /api/conversations/:id` | Returns the full conversation. Reading it has no effect on the cart. |
+| `PATCH /api/conversations/:id` | Accepts `{version, turn: {user, assistant}, state}`. Appends one pair, replaces state and increments the version atomically. Returns the updated conversation. |
+
+Turn text must be nonempty after trimming. User messages allow up to 1,500 characters and assistant replies up to 12,000. Invalid payloads return 400. Missing or invalid tokens return 401. Malformed, missing and other users' conversation IDs return 404. A stale version returns 409 without appending a turn.
 
 ## 6. MCP tools
 
@@ -84,8 +98,8 @@ All tools use strict schemas. Service errors contain `code` and `message`. The M
 | Tool | Inputs | Outputs |
 |---|---|---|
 | `search_restaurants` | `query?`, `cuisine?`, `diet?`, `max_price?`, `min_rating?`, `max_eta_mins?`, `min_spice?`, `open_only?` (default true), `limit?` (default 5), `constraints?` | restaurants, **each with matching safe dishes**, ETA, rating |
-| `get_menu` | `restaurant_id`, `query?`, `max_price?`, `min_spice?`, `constraints?` | restaurant info and items with `is_safe_for_user` and reason |
-| `add_to_cart` | `dish_id`, `quantity` (default 1), `mode` (`add` default, or `set`; set 0 removes), `replace_cart?`, `constraints?` | updated cart |
+| `get_menu` | `restaurant_id`, `query?`, `max_price?`, `min_spice?`, `constraints?` | restaurant info and items with `spice_level`, `eta_mins`, `is_safe_for_user` and optional reason |
+| `add_to_cart` | `dish_id`, `quantity?`, `mode` (`add` default, or `set`), `replace_cart?`, `replace_dish_id?`, `expected_items?`, `constraints?` | updated cart |
 | `view_cart` | `constraints?` | items, total, ETA, active constraints |
 | `preview_order` | none required | `confirmation_id`, `expires_at`, items, total, ETA, address, `requires[]`, `warnings[]` |
 | `place_order` | `confirmation_id`, `high_value_confirmed?`, `over_budget_confirmed?` | `order_id`, status, total, ETA |
@@ -96,7 +110,11 @@ For MCP search and menu, `temporary_filters: true` applies supplied constraints 
 
 Spice levels range from 0 through 5. Search and menu accept `min_spice`, its legacy alias `min_spice_level` and `max_spice_level`. `min_spice` takes precedence. Conflicting top-level and nested diets are rejected. Tracking returns `timeline` entries with `status` and `at`, plus the same line-item fields as the cart.
 
-Adding from a second restaurant fails unless `replace_cart` is true.
+### Cart edits
+
+- Ordinary additions default to one portion. Setting a final quantity of zero removes the line. Adding from a second restaurant fails unless `replace_cart` is true.
+- Optional `expected_items` lists **all** current `{dish_id, quantity}` pairs once each, in any order. Send `[]` for an empty cart. A mismatch returns `CART_CHANGED`. This check covers line items only. The backend still applies live profile and cart constraints.
+- For an atomic swap, pass the old line as `replace_dish_id` and the new dish as `dish_id`. The source must exist, the dishes must differ and belong to the same restaurant, and `replace_cart` must be false or omitted. Otherwise the service returns `INVALID_REPLACEMENT`. The source quantity transfers by default. An explicit quantity must be positive. If the destination already exists, `add` increases its quantity and `set` sets the final quantity. A failed swap leaves the original cart intact.
 
 ### Search delivery estimates
 
@@ -123,9 +141,21 @@ Adding from a second restaurant fails unless `replace_cart` is true.
 
 ## 7. Genie behaviour
 
+### Phase 4.4 chat
+
+Send a bearer token to the Next.js host with `POST /api/chat`. Start with `{message}` or continue with `{message, conversation_id, version}`. A successful response contains `{reply, trace, tokens, recommendations, conversation_id, version}`. Use the returned version for the next turn.
+
+Gemini receives the latest six complete user/assistant pairs plus structured memory. Full history stays in Twiggy. This temporary limit bounds prompt size and will be evaluated before the final prototype. History and saved recommendations provide context only. They cannot authorize an edit or confirm checkout.
+
+The host resolves a requested edit in code, checks the live shared cart and calls `add_to_cart` with `expected_items`. Only the host may issue that write. Model lookups use temporary filters. Carry relevant user constraints forward on searches and edits, including diet, excluded allergens, budget and ETA. Commerce enforces the profile and active cart restrictions. Switching chats never restores an earlier cart.
+
+The cart update and history append commit separately. If either conflicts, refresh the conversation and the cart before retrying. A successful cart update can survive a failed history append. Phase 4.4 has no Genie order placement.
+
+### Full ordering requirements
+
 1. Act when the request narrows the choice; ask **one** question when it does not ("something nice", or "make it two" with an empty cart).
 2. Pass constraints said in chat on every relevant call.
-3. Edits use `add_to_cart` with `mode: set`.
+3. Use `add_to_cart` with `mode: set` for absolute quantities and removals. Use `replace_dish_id` for swaps.
 4. Always preview, then stop. The host, not the model, decides whether `place_order` may run.
 5. If nothing satisfies the constraints, say so and offer an alternative. Never relax a constraint silently.
 

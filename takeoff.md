@@ -155,3 +155,7 @@ Why: Opening saved chats must never restore old cart contents. A failed swap mus
 ## D-037 | 2026-12-22 18:23 IST | Owner | Accepted
 Decision: Temporarily send six recent complete turns plus structured memory. Reassess before final prototype. Authorize synthetic Gemini conversations and test carts and apply only the Neon conversations table and index.
 Why: Limit repeated prompt input while retaining references and constraints. Six is a hypothesis to evaluate.
+
+## D-038 | 2026-12-22 18:33 IST | Codex | Proposed
+Decision: Keep model tools read-only. Resolve supported cart edits in the host using a live cart check and expected_items. Handle direct cart totals from view_cart. Refresh both history and cart after conflicts.
+Why: A live repeat returned 502 on a cart total already available through MCP. The final synthetic six-turn run passed with two model turns. History appends and cart writes remain separate transactions.

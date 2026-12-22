@@ -32,11 +32,18 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] 4.2 Integrate Gemini 3.5 Flash-Lite through Vercel AI SDK and verify live tool selection.
 - [x] 4.3 Read-only host loop tested against local MCP with simulated model responses.
 - [x] Verify live Gemini with local MCP for Jeera Rice search and an empty cart (2026-12-22).
-- [ ] 4.4 Multi-turn conversation state, constraints and cart edits.
+- [x] 4.4.1-2 Save multiple versioned conversations in PostgreSQL with structured memory.
+- [x] 4.4.3-4 Resolve displayed recommendations and retain diet, allergen, budget and ETA constraints.
+- [x] 4.4.5-6 Add, change, remove and atomically swap cart items through MCP.
+- [x] 4.4.7 Test account isolation, old chats and racing edits.
+- [x] 4.4.8 Exercise a six-message synthetic conversation with live Gemini and local Twiggy.
+- [x] 4.4.9 Document history, edits and verification.
+- [ ] Before final prototype compare the temporary six-turn window against shorter, longer and token-budgeted histories. Measure older-reference accuracy, violations, input tokens and latency.
+- [ ] Deploy updated Twiggy and verify saved conversations against Neon through Render.
 - [ ] Signup, login and profile screens.
 - [ ] Streaming chat, tool trace, live cart.
-- [ ] Agent loop and **host approval gate**.
-- [ ] Clarifying question, multi-turn edits.
+- [ ] 4.5 Implement and test the **host approval gate** for preview and placement.
+- [ ] Evaluate clarification and multi-turn edits across sample intents.
 
 ## Phase 5: Evals (M6)
 - [ ] Runner for all 40 intents with database-based checks.
