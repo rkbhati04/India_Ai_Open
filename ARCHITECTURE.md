@@ -15,6 +15,12 @@ flowchart LR
     Svc --> DB[("Database")]
 ```
 
+### Genie host boundary (Phase 4.1)
+
+The Next.js application in `genie/` has an independent dependency lockfile. The diagram includes planned agent functionality. Today `GET /api/cart` creates a request-scoped MCP client with the caller's bearer token, calls only `view_cart` without arguments, validates the structured response and closes the client. It never takes a destination URL, user ID or tool name from the browser. Responses are private and uncached. Missing or rejected tokens return 401. Upstream failures return a generic 502.
+
+`GET /api/health` checks the Genie process only. Run the production integration tests for an end-to-end check against local Twiggy.
+
 ## 2. Principles
 
 1. **One path:** Genie reads and changes carts and orders only through `/mcp`.

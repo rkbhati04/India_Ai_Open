@@ -3,3 +3,8 @@ node_modules/
 dist/
 .env
 .env.local
+.next/
+*.tsbuildinfo
+genie/next-env.d.ts
+genie/.env*
+!genie/.env.example

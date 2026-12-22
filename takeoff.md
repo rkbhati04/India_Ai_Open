@@ -127,3 +127,7 @@ Why: Owner selected Flash-Lite to prioritize request capacity.
 ## D-030 | 2026-12-22 15:29 IST | Owner | Accepted
 Decision: Retain the reference layout with recent chats on the left, ordering conversation in the middle and live cart plus preferences on the right. Use a restrained Indian visual style, warm accents and real food photography. Preview mockups and request final visual guidance before frontend coding.
 Why: Owner approved the layout direction and wants to supply final styling. The mockups use illustrative images only.
+
+## D-031 | 2026-12-22 15:42 IST | Codex | Proposed
+Decision: Isolate the Next.js host in genie/ with a separate package and lockfile on port 3001. Start with request-scoped, bearer-authenticated view_cart via MCP and a local health endpoint.
+Why: Preserve the Render backend build and verify user isolation before introducing the agent. Keep the visual frontend for the owner's design checkpoint.

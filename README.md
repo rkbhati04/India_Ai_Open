@@ -2,13 +2,13 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its own streaming web agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie and the evaluation runner are pending. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie has a Next.js host with authenticated cart reads. Chat, the visual interface and the evaluation runner are pending. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 
 1. **Commerce backend:** users, restaurants, dishes, carts, orders and an order-status simulator.
 2. **MCP server (`/mcp`):** Streamable HTTP, per-user bearer token, 8 typed tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-3. **Genie web app (planned):** streaming chat, visible tool calls, live cart panel.
+3. **Genie host:** Next.js server routes for health and cart reads via MCP. Streaming chat and the live cart panel are planned.
 
 ## Docs
 
@@ -42,6 +42,24 @@ npx.cmd tsx --env-file=.env src/server/index.ts
 ```
 
 See the [shared rules](docs/SPECIFICATION.md#4-shared-rules) for ETA and IST opening hours. `ORDER_STEP_MS` defaults to 60000. The examples below use Bash syntax with `BASE_URL` set to the server origin.
+
+## Genie host (Phase 4.1)
+
+Install the root dependencies and dataset as above. From the repository root, run these commands in PowerShell.
+
+```powershell
+Push-Location genie
+npm.cmd ci
+npm.cmd run build
+npm.cmd test
+Pop-Location
+```
+
+The integration tests use the production build and start both services on temporary loopback ports. They use the root project's `tsx` and in-memory Twiggy. Rebuild before testing changes.
+
+For development, run Twiggy on port 3000. In a second terminal run `npm.cmd --prefix genie run dev`. Check `http://localhost:3001/api/health` for Genie liveness. The root page is pending UI approval.
+
+`GET http://localhost:3001/api/cart` accepts a Twiggy bearer token and calls `view_cart` on the configured server. Use a token issued by that same backend. To change the server, set `TWIGGY_BASE_URL` in `genie/.env.local` using `genie/.env.example`. Keep backend database credentials out of Genie.
 
 ## Get a test token
 

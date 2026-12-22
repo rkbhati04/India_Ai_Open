@@ -28,6 +28,8 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [ ] Verify from Cursor or Claude Desktop.
 
 ## Phase 4: Genie (M4, G1)
+- [x] 4.1 Next.js host, health route and authenticated MCP cart read with isolation tests.
+- [ ] 4.2 Integrate Gemini 3.5 Flash-Lite through Vercel AI SDK and verify free-tier tool calling.
 - [ ] Signup, login and profile screens.
 - [ ] Streaming chat, tool trace, live cart.
 - [ ] Agent loop and **host approval gate**.
