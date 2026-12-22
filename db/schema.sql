@@ -5,3 +5,16 @@ create table if not exists api_tokens (token_hash text primary key, user_id text
 create table if not exists carts (user_id text primary key references users, data jsonb not null);
 create table if not exists order_confirmations (id text primary key, user_id text not null references users, data jsonb not null);
 create table if not exists orders (id text primary key, user_id text not null references users, data jsonb not null);
+
+-- Conversation persistence
+create table if not exists conversations (
+  id uuid primary key,
+  user_id text not null references users(id) on delete cascade,
+  title text not null,
+  messages jsonb not null default '[]'::jsonb check (jsonb_typeof(messages) = 'array'),
+  state jsonb not null default '{}'::jsonb check (jsonb_typeof(state) = 'object'),
+  version integer not null default 0 check (version >= 0),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists conversations_recent_idx on conversations(user_id, updated_at desc, id);

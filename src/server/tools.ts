@@ -1,7 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { UnknownAllergenError } from '../domain/allergens.js';
-import { UnsupportedCityError } from '../domain/cities.js';
+import { resolveCoordinates, UnsupportedCityError } from '../domain/cities.js';
+import { calculateEtaMinutes } from '../services/eta.js';
 import type { UserProfile } from '../domain/types.js';
 import { AuthError } from '../services/auth.js';
 import {
@@ -27,8 +28,22 @@ export const ConstraintsSchema = z.strictObject({
   max_eta_mins: z.number().int().positive().optional(),
 });
 
+export const AddCartItemSchema = z.strictObject({
+  dish_id: z.string().min(1),
+  quantity: z.number().int().min(0).optional(),
+  mode: z.enum(['add', 'set']).optional(),
+  replace_cart: z.boolean().optional(),
+  replace_dish_id: z.string().min(1).optional(),
+  expected_items: z.array(z.strictObject({
+    dish_id: z.string().min(1),
+    quantity: z.number().int().positive(),
+  })).optional(),
+  constraints: ConstraintsSchema.optional(),
+});
+
 const CartItemOutSchema = z.strictObject({
   dish_id: z.string(),
+  spice_level: z.number(),
   name: z.string(),
   quantity: z.number(),
   price: z.number(),
@@ -79,6 +94,7 @@ export function mapConstraints(
 function formatItems(items: Order['items']) {
   return items.map((item) => ({
     dish_id: item.dish.id,
+    spice_level: item.dish.spice_level,
     name: item.dish.name,
     quantity: item.quantity,
     price: item.dish.price,
@@ -269,6 +285,8 @@ export function registerTwiggyTools(
             dish_id: z.string(),
             name: z.string(),
             price: z.number(),
+            spice_level: z.number(),
+            eta_mins: z.number(),
             is_safe_for_user: z.boolean(),
             reason: z.string().optional(),
           }),
@@ -278,8 +296,8 @@ export function registerTwiggyTools(
     },
     async (args) => {
       try {
-        const menu = await runForUser(userId, (user, svc) =>
-          svc.getMenu(user, {
+        const { menu, travelMinutes } = await runForUser(userId, (user, svc) => {
+          const menu = svc.getMenu(user, {
             restaurantId: args.restaurant_id,
             query: args.query,
             temporaryFilters: args.temporary_filters,
@@ -288,8 +306,11 @@ export function registerTwiggyTools(
             minSpiceLevel: args.min_spice ?? args.min_spice_level,
             safeOnly: args.safe_only,
             constraints: mapConstraints(args.constraints),
-          }),
-        );
+          });
+          const coords = resolveCoordinates(user.city, user.lat, user.lng);
+          const travelMinutes = calculateEtaMinutes(0, coords, menu.restaurant).etaMinutes;
+          return { menu, travelMinutes };
+        });
 
         return okResult({
           restaurant_id: menu.restaurant.id,
@@ -300,6 +321,8 @@ export function registerTwiggyTools(
             dish_id: entry.dish.id,
             name: entry.dish.name,
             price: entry.dish.price,
+            spice_level: entry.dish.spice_level,
+            eta_mins: entry.dish.prep_minutes + travelMinutes,
             is_safe_for_user: entry.safe,
             ...(entry.unsafeReason ? { reason: entry.unsafeReason } : {}),
           })),
@@ -314,14 +337,10 @@ export function registerTwiggyTools(
     'add_to_cart',
     {
       description:
-        'Add or update a dish in your cart (mode="set" with quantity=0 removes it).',
-      inputSchema: z.strictObject({
-        dish_id: z.string(),
-        quantity: z.number().int().min(0).optional(),
-        mode: z.enum(['add', 'set']).optional(),
-        replace_cart: z.boolean().optional(),
-        constraints: ConstraintsSchema.optional(),
-      }),
+        'Add a dish or set its final quantity (0 removes it). To swap within a restaurant, ' +
+        'pass replace_dish_id to remove that line and transfer its quantity unless specified. ' +
+        'Pass expected_items with all current dish IDs and quantities to reject stale edits.',
+      inputSchema: AddCartItemSchema,
       outputSchema: CartOutSchema,
       annotations: { readOnlyHint: false, destructiveHint: true },
     },
@@ -333,6 +352,8 @@ export function registerTwiggyTools(
             quantity: args.quantity,
             mode: args.mode,
             replaceCart: args.replace_cart,
+            replaceDishId: args.replace_dish_id,
+            expectedItems: args.expected_items?.map(i => ({ dishId: i.dish_id, quantity: i.quantity })),
             constraints: mapConstraints(args.constraints),
           }),
         );

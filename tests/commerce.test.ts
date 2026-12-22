@@ -29,6 +29,55 @@ describe('CommerceService', () => {
     return { auth, commerce, vegUser, otherUser };
   }
 
+  it('atomically transfers quantities, merges a destination and rejects stale retries', () => {
+    const { commerce, otherUser: user, vegUser } = setup();
+    commerce.addToCart(user, { dishId: 'D0001', quantity: 2, expectedItems: [] });
+    commerce.addToCart(user, { dishId: 'D0003' });
+    const { confirmationId } = commerce.previewOrder(user);
+    const edit = {
+      dishId: 'D0003', replaceDishId: 'D0001',
+      expectedItems: [{ dishId: 'D0003', quantity: 1 }, { dishId: 'D0001', quantity: 2 }],
+    };
+    expect(() => commerce.addToCart(vegUser, edit)).toThrowError(
+      expect.objectContaining({ code: 'CART_CHANGED' }));
+    const after = commerce.addToCart(user, edit);
+    expect(after.items.map(i => [i.dish.id, i.quantity])).toEqual([['D0003', 3]]);
+    expect(() => commerce.addToCart(user, edit)).toThrowError(
+      expect.objectContaining({ code: 'CART_CHANGED' }));
+    expect(() => commerce.placeOrder(user, { confirmationId })).toThrowError(
+      expect.objectContaining({ code: 'CART_CHANGED' }));
+    expect(commerce.viewCart(user)).toEqual(after);
+    expect(commerce.viewCart(vegUser).items).toEqual([]);
+  });
+
+  it('preserves all lines, constraints and preview when any part of a swap fails', () => {
+    const { commerce, vegUser: user } = setup();
+    commerce.addToCart(user, { dishId: 'D0001' });
+    const before = commerce.addToCart(user, { dishId: 'D0003' });
+    const { confirmationId } = commerce.previewOrder(user);
+    const same = { dishId: 'D0001', quantity: 1 };
+    for (const [code, overrides] of [
+      ['CART_CHANGED', { expectedItems: [same, same] }],
+      ['CART_CHANGED', { expectedItems: [same, { dishId: 'D0003', quantity: 2 }] }],
+      ['INVALID_REPLACEMENT', { replaceDishId: 'D0006' }],
+      ['INVALID_REPLACEMENT', { dishId: 'D0001' }],
+      ['INVALID_REPLACEMENT', { dishId: 'D0026', replaceCart: true }],
+      ['INVALID_REPLACEMENT', { dishId: 'D0026' }],
+      ['INVALID_QUANTITY', { mode: 'set', quantity: 0 }],
+      ['DIET_VIOLATION', { dishId: 'D0002' }],
+      ['ALLERGEN_VIOLATION', { dishId: 'D0010' }],
+      ['ALLERGEN_VIOLATION', { extraAllergens: ['gluten'] }],
+      ['OVER_BUDGET', { maxTotal: 1 }],
+      ['ETA_EXCEEDED', { maxEtaMinutes: 1 }],
+    ] as const) {
+      expect(() => commerce.addToCart(user, {
+        dishId: 'D0005', replaceDishId: 'D0001', ...overrides,
+      })).toThrowError(expect.objectContaining({ code }));
+      expect(commerce.viewCart(user)).toEqual(before);
+    }
+    expect(commerce.placeOrder(user, { confirmationId, overBudgetConfirmed: true }).status).toBe('PLACED');
+  });
+
   it('returns the single-dish cart ETA for each displayed match including R073 Jeera Rice', () => {
     const { commerce, vegUser } = setup();
     const results = commerce.searchRestaurants(vegUser, { maxPrice: 300, limit: 20 });

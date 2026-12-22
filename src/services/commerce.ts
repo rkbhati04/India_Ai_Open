@@ -117,6 +117,8 @@ export interface AddToCartInput {
   readonly quantity?: number;
   readonly mode?: 'add' | 'set';
   readonly replaceCart?: boolean;
+  readonly replaceDishId?: string;
+  readonly expectedItems?: readonly { dishId: string; quantity: number }[];
   readonly extraAllergens?: readonly string[];
   readonly dietOverride?: Diet;
   readonly maxTotal?: number;
@@ -584,17 +586,37 @@ export class CommerceService {
       );
     }
 
+    const cart = this.getOrCreateCart(user.id);
+    const expected = input.expectedItems;
+    if (expected && (
+      expected.length !== cart.items.size ||
+      new Set(expected.map(item => item.dishId)).size !== expected.length ||
+      expected.some(item => cart.items.get(item.dishId) !== item.quantity)
+    )) {
+      throw new CommerceError('CART_CHANGED', 'Review the current cart before editing it.', 409);
+    }
+    const source = input.replaceDishId;
+    const sourceQuantity = source === undefined ? undefined : cart.items.get(source);
+    if (source !== undefined && (
+      input.replaceCart || dish.id === source || sourceQuantity === undefined ||
+      cart.restaurantId !== restaurant.id
+    )) {
+      throw new CommerceError(
+        'INVALID_REPLACEMENT',
+        'Replace an existing cart dish with a different dish from the same restaurant.',
+        409,
+      );
+    }
     const mode = input.mode ?? 'add';
-    const quantity = input.quantity ?? 1;
-    if (!Number.isInteger(quantity) || quantity < 0 || (mode === 'add' && quantity === 0)) {
+    const quantity = input.quantity ?? sourceQuantity ?? 1;
+    if (!Number.isSafeInteger(quantity) || quantity < 0 ||
+        ((mode === 'add' || source !== undefined) && quantity === 0)) {
       throw new CommerceError(
         'INVALID_QUANTITY',
         'Quantity must be a positive integer (or 0 with mode="set" to remove).',
         400,
       );
     }
-
-    const cart = this.getOrCreateCart(user.id);
 
     // Build tentative constraints without mutating cart yet (REVIEW #3)
     const mergedInput: ChatConstraintsInput = {
@@ -640,23 +662,28 @@ export class CommerceService {
       user,
       nextStoredConstraints,
     );
-    const safety = checkDishSafety(dish, this.availability(restaurant), effectiveConstraints);
-    if (!safety.safe) {
-      throw new CommerceError(safety.code, safety.reason, 400);
-    }
-
-    // Compute tentative cart state to check maxTotal & maxEtaMinutes (no bypass flags)
-    const baseItems = switchingRestaurant ? new Map<string, number>() : cart.items;
-    const nextQty =
-      mode === 'set' ? quantity : (baseItems.get(dish.id) ?? 0) + quantity;
-    const tentativeItems = new Map(baseItems);
+    const tentativeItems = switchingRestaurant ? new Map<string, number>() : new Map(cart.items);
+    if (source !== undefined) tentativeItems.delete(source);
+    const nextQty = mode === 'set' ? quantity : (tentativeItems.get(dish.id) ?? 0) + quantity;
     tentativeItems.set(dish.id, nextQty);
+    const available = this.availability(restaurant);
+    for (const id of tentativeItems.keys()) {
+      const item = this.catalog.dishById.get(id);
+      if (!item || item.restaurant_id !== restaurant.id) {
+        throw new CommerceError('CART_CHANGED', 'Review the current cart before editing it.', 409);
+      }
+      const safety = checkDishSafety(item, available, effectiveConstraints);
+      if (!safety.safe) throw new CommerceError(safety.code, safety.reason, 400);
+    }
 
     const { totalAmount, etaMinutes } = this.computeTotals(
       user,
       restaurant,
       tentativeItems,
     );
+    if (!Number.isSafeInteger(totalAmount)) {
+      throw new CommerceError('INVALID_QUANTITY', 'Cart total is too large.', 400);
+    }
 
     if (
       effectiveConstraints.maxTotal !== undefined &&

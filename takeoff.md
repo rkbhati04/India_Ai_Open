@@ -147,3 +147,11 @@ Why: Bound provider use and keep write operations inaccessible until host approv
 ## D-035 | 2026-12-22 17:20 IST | Owner | Accepted
 Decision: Authorize the two-question Phase 4.3 live check with Gemini using a local evaluation user, sample catalog results and an empty test cart.
 Why: Confirm tool execution and grounded replies. Both cases passed with one MCP call each. The cart stayed unchanged.
+
+## D-036 | 2026-12-22 18:23 IST | Owner | Accepted
+Decision: Build Phase 4.4 in parallel. Store multiple chats per user on Neon with one live cart. Extend add_to_cart with optional replace_dish_id for atomic swaps.
+Why: Opening saved chats must never restore old cart contents. A failed swap must leave the original dish intact.
+
+## D-037 | 2026-12-22 18:23 IST | Owner | Accepted
+Decision: Temporarily send six recent complete turns plus structured memory. Reassess before final prototype. Authorize synthetic Gemini conversations and test carts and apply only the Neon conversations table and index.
+Why: Limit repeated prompt input while retaining references and constraints. Six is a hypothesis to evaluate.

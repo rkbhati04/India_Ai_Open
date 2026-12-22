@@ -1,3 +1,5 @@
+import { conversationRouter } from './conversations.js';
+import { ConversationStore } from '../db/conversations.js';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import express, { type Request, type Response } from 'express';
@@ -13,7 +15,7 @@ import type { UserProfile } from '../domain/types.js';
 import { AuthError, AuthService } from '../services/auth.js';
 import { CommerceError, CommerceService } from '../services/commerce.js';
 import {
-  ConstraintsSchema,
+  AddCartItemSchema,
   type RunUserOp,
   formatCart,
   formatOrder,
@@ -93,13 +95,7 @@ const MenuQuerySchema = z.strictObject({
   safe_only: BooleanQuerySchema.optional(),
 });
 
-const AddCartItemBodySchema = z.strictObject({
-  dish_id: z.string().min(1),
-  quantity: z.number().int().min(0).optional(),
-  mode: z.enum(['add', 'set']).optional(),
-  replace_cart: z.boolean().optional(),
-  constraints: ConstraintsSchema.optional(),
-});
+const AddCartItemBodySchema = AddCartItemSchema;
 
 const EmptyBodySchema = z.strictObject({}).optional();
 
@@ -138,6 +134,7 @@ function handleApiError(res: Response, err: unknown): void {
 
 export async function createApp() {
   const databaseUrl = process.env.DATABASE_URL?.trim();
+  let conversations = new ConversationStore();
   let lookupToken: (token: string | undefined) => Promise<UserProfile | null>;
   let signupFn: (body: z.infer<typeof SignupBodySchema>) => Promise<{ user: UserProfile; token: string }>;
   let loginFn: (body: z.infer<typeof LoginBodySchema>) => Promise<{ user: UserProfile; token: string }>;
@@ -147,6 +144,7 @@ export async function createApp() {
 
   if (databaseUrl) {
     const pool = createPool(databaseUrl);
+    conversations = new ConversationStore(pool);
     const catalog = await loadCatalogFromDb(pool);
     const dbAuth = new DbAuthService(pool);
     const commerce = new CommerceService(catalog);
@@ -210,6 +208,7 @@ export async function createApp() {
   // Mount JSON parser only on /api, never on /mcp
   const apiRouter = express.Router();
   apiRouter.use(express.json());
+  apiRouter.use('/conversations', conversationRouter(lookupToken, conversations));
 
   apiRouter.post('/auth/signup', async (req, res) => {
     const parsed = SignupBodySchema.safeParse(req.body);
@@ -386,6 +385,8 @@ export async function createApp() {
           quantity: body.quantity,
           mode: body.mode,
           replaceCart: body.replace_cart,
+          replaceDishId: body.replace_dish_id,
+          expectedItems: body.expected_items?.map(i => ({ dishId: i.dish_id, quantity: i.quantity })),
           constraints: mapConstraints(body.constraints),
         }),
       );

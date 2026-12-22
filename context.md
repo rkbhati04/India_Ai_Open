@@ -1,11 +1,12 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-22 17:20 IST by Codex
+**Last updated:** 2026-12-22 18:23 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Phase 4.4 in progress. Conversation schema and index applied and verified on Neon. Conversation routes and atomic cart swap wired locally.
 - Phase 4.3 POST /api/chat in Genie supports single-turn search, menu, cart and tracking. Live Gemini 3.5 Flash-Lite with local MCP passed both check:agent cases (search 2292 tokens, cart 1431). No deployment performed.
 - 4.3 backend supports temporary_filters on MCP search/menu. Build, 45 tests and 49 local smoke checks passed. Deploy backend before pointing Genie at Render.
 - 4.2 complete locally. Server-only Google provider in genie/server/gemini.ts. Live minimal request HTTP 200 (6 tokens) and SDK tool proposal view_cart (97 tokens). No MCP tool executed by Gemini. Quota limits unverified.
@@ -19,7 +20,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Phase 4.4: implement per-user conversation state and cart edits. Keep placement unavailable until the host approval gate is tested.
+Integrate Genie conversation memory and edits, then run both builds, tests, smoke and live synthetic chat. Keep placement unavailable until the host approval gate is tested.
 
 ## Half done
 The read-only agent is local. Live model tests covered search and cart only. Menu and tracking used simulated Gemini. Approval gate, writes and UI pending. Do not print keys. Check project limits in AI Studio before evaluation.

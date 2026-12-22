@@ -75,6 +75,10 @@ const rice = cafe?.dishes.find((d: any) => d.name === 'Jeera Rice' && d.price ==
 check('MCP search includes dish ETAs', Number.isFinite(rice?.eta_mins)
   && cafe.eta_mins === Math.min(...cafe.dishes.map((d: any) => d.eta_mins)));
 if (rice) {
+  const cafeMenu = await call(veg, 'get_menu', { restaurant_id: 'R073' });
+  check('MCP menu spice and per-dish ETA match search', cafe.dishes.every((dish: any) =>
+    cafeMenu.data?.items?.some((item: any) => item.dish_id === dish.dish_id &&
+      item.spice_level === dish.spice_level && item.eta_mins === dish.eta_mins)));
   const cart = await call(veg, 'add_to_cart', { dish_id: rice.dish_id });
   check('Jeera Rice ETA matches single-item cart', !cart.error && cart.data.eta_mins === rice.eta_mins);
   const before = await call(veg, 'preview_order');
@@ -92,6 +96,16 @@ const pre = await call(veg, 'preview_order');
 check('preview returns id', !!pre.data?.confirmation_id, pre.text);
 
 const other = await connect({ diet: 'nonveg', allergens: [], city: 'Bengaluru', budget: 100 });
+const parallelAdds = await Promise.all([1, 2].map(() =>
+  call(other, 'add_to_cart', { dish_id: 'D0001', expected_items: [] })));
+check('parallel cart edits reject the stale request', parallelAdds.filter(r => !r.error).length === 1 &&
+  parallelAdds.some(r => r.error && r.text.includes('"CART_CHANGED"')));
+const swap = await call(other, 'add_to_cart', {
+  dish_id: 'D0002', replace_dish_id: 'D0001', expected_items: [{ dish_id: 'D0001', quantity: 1 }],
+});
+check('atomic MCP swap returns updated dish and spice level', swap.data?.items?.length === 1 &&
+  swap.data.items[0].dish_id === 'D0002' && swap.data.items[0].spice_level === 4, swap.text);
+await call(other, 'add_to_cart', { dish_id: 'D0002', mode: 'set', quantity: 0 });
 check('other user cannot use it', (await call(other, 'place_order', { confirmation_id: pre.data?.confirmation_id })).error);
 
 // parallel calls: exactly one order
@@ -142,6 +156,21 @@ const restAddRes = await fetch(`${BASE}/api/cart/items`, {
 });
 const restAdd = await readJson(restAddRes);
 check('REST add to cart', restAddRes.ok && restAdd.items?.length === 1, restAdd);
+async function restSwap(from: string, to: string) {
+  return fetch(BASE + '/api/cart/items', {
+    method: 'POST', headers: restHeaders,
+    body: JSON.stringify({
+      dish_id: to, replace_dish_id: from, expected_items: [{ dish_id: from, quantity: 1 }],
+    }),
+  });
+}
+const restSwapResult = await restSwap('D0001', 'D0005');
+const swapped = await readJson(restSwapResult);
+check('REST swaps exactly one line', restSwapResult.ok && swapped.items?.length === 1 &&
+  swapped.items[0].dish_id === 'D0005' && swapped.items[0].quantity === 1);
+const staleSwap = await restSwap('D0001', 'D0005');
+check('REST rejects stale swap retries', staleSwap.status === 409 && (await staleSwap.text()).includes('CART_CHANGED'));
+check('REST transfers back', (await restSwap('D0005', 'D0001')).ok);
 
 const restPreviewRes = await fetch(`${BASE}/api/orders/preview`, {
   method: 'POST',
