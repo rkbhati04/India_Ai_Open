@@ -143,3 +143,7 @@ Why: Genie lookups must respect user restrictions without modifying saved cart p
 ## D-034 | 2026-12-22 17:17 IST | Codex | Proposed
 Decision: Authenticate through MCP before model calls. Limit read-only turns to four tools and four steps with a 90-second deadline.
 Why: Bound provider use and keep write operations inaccessible until host approval logic exists.
+
+## D-035 | 2026-12-22 17:20 IST | Owner | Accepted
+Decision: Authorize the two-question Phase 4.3 live check with Gemini using a local evaluation user, sample catalog results and an empty test cart.
+Why: Confirm tool execution and grounded replies. Both cases passed with one MCP call each. The cart stayed unchanged.

@@ -2,7 +2,7 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its own streaming web agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie has a single-turn read-only chat endpoint tested with simulated Gemini and local MCP. Live end-to-end chat verification, ordering, the visual interface and evaluations are pending. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie has a single-turn read-only chat endpoint verified with live Gemini and local MCP for restaurant search and cart reads. Ordering through chat, the visual interface and evaluations are pending. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 

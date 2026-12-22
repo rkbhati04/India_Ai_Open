@@ -31,7 +31,7 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] 4.1 Next.js host, health route and authenticated MCP cart read with isolation tests.
 - [x] 4.2 Integrate Gemini 3.5 Flash-Lite through Vercel AI SDK and verify live tool selection.
 - [x] 4.3 Read-only host loop tested against local MCP with simulated model responses.
-- [ ] Verify the complete live Gemini and local MCP loop with approved test data.
+- [x] Verify live Gemini with local MCP for Jeera Rice search and an empty cart (2026-12-22).
 - [ ] 4.4 Multi-turn conversation state, constraints and cart edits.
 - [ ] Signup, login and profile screens.
 - [ ] Streaming chat, tool trace, live cart.
