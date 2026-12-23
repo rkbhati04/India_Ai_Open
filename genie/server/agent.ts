@@ -162,6 +162,11 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     rememberRestrictions(message, state, cart.constraints);
     const command = message.replace(/^yes,?\s+but\s+/i, '');
     const displayed = state.recommendations;
+    const clarification = state.clarification;
+    const clarifyHealthy = state.clarifyHealthy;
+    delete state.clarifyHealthy;
+    delete state.clarification;
+    const servings = state.pending?.type === 'choice' ? state.pending.quantity : 1;
     const declined = state.pending?.type === 'switch' && /^(no|no thanks|cancel|keep (?:my |the )?cart)[.!]?$/i.test(message);
     const ordinal = message.match(/^(?:please )?(?:place (?:an? |the )?order for|order) (?:the )?((?:option|item) \d+|\d+(?:st|nd|rd|th) (?:item|option)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) (?:item|option))(?: please)?[.!]?$/i);
     const resolve = () => resolveAction(ordinal ? 'add ' + ordinal[1] : command, cart, displayed, state.lastDishId, state.pending, state.previousLists);
@@ -187,7 +192,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     delete state.pending;
     if (declined) return finish('Kept your current cart. ' + describe(cart));
     const checkoutTrace: Parameters<typeof handleCheckout>[3] = [];
-    const relaxing = /without a spice minimum\?$/.test(recent.at(-1)?.assistant ?? '') && /^yes(?: please)?[.!]?$/i.test(message);
+    const relaxing = clarification?.kind === 'spice' && /^yes(?: please)?[.!]?$/i.test(message);
     const checkout = relaxing ? undefined : await handleCheckout(client, session, message, checkoutTrace, action.kind !== 'none');
     if (checkout) {
       const { summary, ...response } = checkout;
@@ -281,6 +286,10 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       return finish('I don\u2019t know what kind of food you prefer yet. Which cuisine would you like?');
     }
 
+    if (/^(?:i (?:want|need)(?: to eat)? |suggest |recommend |show me )?(?:some |something |a )?healthy(?: (?:food|meal|dish|options))?$/.test(vague)) {
+      state.clarifyHealthy = true;
+      return finish('Healthy can mean different things, and the menu has no verified nutrition facts. Would you prefer something steamed or a salad?');
+    }
     const choices: Choice[] = [];
     // Menu controls use the same safe MCP search and display order as chat.
     const menuRequest = message.match(/^Show menu (R\d{3})$/i);
@@ -330,17 +339,40 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     // A plain dish request is a lookup, never approval to add or place an order.
     const just = vague.match(/^(?:i (?:want|meant) |give me )?(?:just|only) ([a-z -]{3,45})$/);
     if (just && displayed.some(d => d.name.toLowerCase().includes(just[1]))) {
+      state.clarification = { kind: 'preparation', query: just[1], servings, spicy: false };
       const examples = [...new Set(displayed.map(d => d.name.replace(/\s*\([^)]*\)$/, '')))].slice(0, 2);
       return finish('I showed ' + examples.join(' and ') + ', but you asked for just ' + just[1] +
         '. Which preparation do you want, such as a starter or a curry?');
     }
-    const clarification = recent.at(-1)?.assistant.match(/but you asked for just ([a-z -]+)\. Which preparation/);
-    const refinement = clarification && /^(?:a |the )?(?:curry|starter|tikka|salad|biryani|tikka salad)$/.test(vague)
-      ? 'order ' + clarification[1] + ' ' + vague.replace(/^(?:a |the )/, '') : message;
-    const relaxed = recent.at(-1)?.assistant.match(/Would you like to search for ([a-z -]+) without a spice minimum\?$/);
-    const request = dishRequest(relaxed && /^(yes|yes please)$/.test(vague) ? 'order ' + relaxed[1] : refinement, displayed);
+    const preparation = clarification?.kind === 'preparation' &&
+      /^(?:a |the )?(?:curry|starter|tikka|salad|biryani|tikka salad)$/.test(vague);
+    const quantityAnswer = clarification?.kind === 'servings' &&
+      /^(?:[1-9]\d{0,2}|one|two|three|four|five|six|seven|eight|nine|ten)$/.test(vague);
+    const refinement = relaxing ? 'order ' + clarification.servings + ' ' + clarification.query
+      : preparation ? 'order ' + clarification.servings + ' ' + clarification.query + ' ' + vague.replace(/^(?:a |the )/, '')
+      : quantityAnswer ? 'order ' + vague + (clarification.spicy ? ' spicy ' : ' ') + clarification.query
+      : message;
+    const style = /^(?:a |some )?(?:salad|salads)$/.test(vague) ? 'salad'
+      : /^(?:something )?steamed$/.test(vague) ? 'idli' : undefined;
+    const healthy = style && clarifyHealthy;
+    const request = dishRequest(healthy ? 'order ' + style : refinement, displayed);
     const dish = request?.query;
+    // Explain an explicit ingredient conflict before a model can silently
+    // broaden a search. The commerce service still checks every dish by ID.
+    const direct = request?.query ?? (/^[a-z -]+ please$/.test(vague) ? vague.slice(0, -7) : '');
+    if (direct && !/\b(no|without|avoid|exclude|free|allergic|except|not|remove)\b/.test(direct)) {
+      const terms = direct.split(/[ -]+/).map(word => word.replace(/s$/, ''));
+      const excluded = [...cart.constraints.allergens, ...(state.constraints.exclude_allergens ?? [])];
+      const conflict = excluded.find(a => terms.includes(a.toLowerCase().replace(/s$/, '')));
+      if (conflict) {
+        state.recommendations = [];
+        delete state.pending;
+        return finish('You asked for ' + direct + ', but your allergen restrictions exclude ' +
+          conflict + '. Which other dish should I look for?');
+      }
+    }
     if (request && (!Number.isSafeInteger(request.quantity) || request.quantity < 1)) {
+      state.clarification = { kind: 'servings', query: request.query, servings: 1, spicy: request.spicy };
       return finish('The serving count is unclear. How many servings would you like?');
     }
     if (browse || dish) {
@@ -367,12 +399,15 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       })));
       state.recommendations = diverse(matches.filter(d => !dish || d.name.toLowerCase().includes(dish)), 8);
       if (!state.recommendations.length) {
-        if (request?.spicy) return finish('I found no spicy ' + dish + ' within your preferences. Would you like to search for ' + dish + ' without a spice minimum?');
+        if (request?.spicy) {
+          state.clarification = { kind: 'spice', query: request.query, servings: request.quantity, spicy: false };
+          return finish('I found no spicy ' + dish + ' within your preferences. Would you like to search for ' + dish + ' without a spice minimum?');
+        }
         return finish('No matches for "' + query + '" at open restaurants with your preferences. Try Browse menu to see available options.');
       }
       if (request) {
         state.pending = { type: 'choice', quantity: request.quantity };
-        const intro = request.corrected ? 'I understood that as "' + dish + '". ' : '';
+        const intro = healthy && style === 'idli' ? 'Idli is typically steamed. Please check preparation with the restaurant. ' : request.corrected ? 'I understood that as "' + dish + '". ' : '';
         if (translated) return finish(intro + 'Aapke liye ' + state.recommendations.length +
           ' option mile. Kaunsa option cart mein daalun?\n' + display(state.recommendations));
         const why = state.recommendations.length > 1 ? 'Several options match your request. ' : 'I found one match. ';

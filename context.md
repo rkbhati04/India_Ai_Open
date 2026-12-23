@@ -1,23 +1,21 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 22:05 IST by Codex
+**Last updated:** 2026-12-23 22:15 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Both builds, 67 backend tests, smoke including eight injection venues, 54 Genie tests, 5 Chrome tests and MiniLM check passed. Paced Gemini 28/40, 92 requests, no quota stop. Final offline 36/40 including the three egg conflicts. Zero recorded violations in either run. README and genie/evals/*.json hold results.
 - Closed-restaurant database race fixed. PostgreSQL rechecks the restaurant row under FOR SHARE before persisting additions, preview or confirmation. Tested closure after startup, including updates and rollback. 67 backend tests and isolated PostgreSQL replay passed.
-- Hinglish lookup, quantity edits and optional speech controls passed 52 Genie tests and 5 Chrome tests. Speech APIs mocked. Live free-tier rerun started. Prior 429 report saved as live-pilot.json.
-- Browser requests stream tool progress via NDJSON and render validated replies. SSE order updates are scoped to the session. 51 Genie tests passed including foreign-user denial and terminal cancellation. No token streaming.
-- 5.5-7. Owner-scoped preferences, delivered-order suggestions and optional local MiniLM retrieval tested with PGlite/pgvector. Offline 36/40, no observed violations, 257.48 ms average, four unavailable branches. Existing live report still partial.
-- 5.3-4 local. Genie checks active same-restaurant orders at checkout. PLACED-only additions require separate decision, new preview and approval. Verified isolated PGlite order identity, closed/accepted/cancelled races, injected description exclusion, 67 backend tests, 47 Genie tests plus one PostgreSQL replay, four Chrome tests and smoke.
-- 5.1-2 local build and 45 Genie tests passed, including the Hyderabad paneer replay, spelling correction, spice filter, servings and ordinal checkout preview. No live provider calls.
-- Cart replies now give serving prices, plain delivery estimates and review instructions. Verified the Hyderabad two-serving INR 572 / 32 minute example on 3103. Both builds, 59 backend tests, 44 Genie tests and smoke passed. Browser suite not rerun for copy changes.
-- Phase 5. Isolated PostgreSQL + Next + MCP. Cases 8 and 22 lost quantity in pilot, now fixed. Offline 36/40, 4 unexercised. npm run eval:live stopped on Gemini HTTP 429 in case 6. Owner confirmed 15 RPM. Added 5-second spacing in genie/evals/provider.mjs instrument(), verified with a fake clock. No new live run.
-- Cross-menu fix on 067d204. Use http://localhost:3103 with existing in-memory backend 127.0.0.1:3100. Older 3101 and 3102 previews are stale. No deployment.
+- Hinglish commands, voice drafts and read-aloud tested with mocked speech APIs. No physical audio verification.
+- Browser streams NDJSON tool progress, validated final replies and session-scoped SSE order events. No token streaming.
+- Owner-scoped preferences, delivered-order suggestions and optional MiniLM retrieval tested with PGlite/pgvector. No shared vector migration.
+- Same-restaurant active orders prompt at checkout. Only PLACED orders can receive additions after an explicit choice and fresh review. Tested identity, closed/accepted/cancelled races and injection exclusion.
+- Direct dish spelling, spice, quantities and numbered selection tested against the Hyderabad paneer example. A numbered placement request previews the selected item.
+- Existing previews on 3100/3103 may have stale code. No deployment of current changes.
 - Verified Sweet Corner 85 item 23 after Desi Cafe 55 item 17, keep/replace buttons and typed confirmations. Tested recovery on simulated old history. Store up to five earlier lists plus current per chat.
 - INR formatting via Intl. Plain dish orders use MCP search. No samosa in catalog, so no match is expected. Browse lists nearby restaurants then opens their safe menu. New preview returned 18 eligible restaurants for Bengaluru veg.
-- Both builds, 59 backend tests, local smoke, 44 Genie tests and 4 Chrome tests passed.
 - Browser entry genie/app/page.tsx, style.css and art.tsx. Cookie session actions under genie/app/api/web/[action]/route.ts. Authenticated GET /api/orders added to Twiggy. Deploy backend before pointing web app at Render. Browser tests use Playwright + installed Chrome per README. No deployment performed.
 - Bound checkout stages live in order_confirmations.data, never editable history. No new SQL or secrets. Genie uses deterministic host approval. No model tool for placement.
 - Genie POST /api/chat on port 3001 takes message plus conversation_id and version together for continuation. One cart per user. Try checkout, yes, second yes only for warnings requiring approval, order status.
@@ -30,10 +28,10 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Finish paced live evaluation and verify updated docs. No rebuild during the live run.
+Diagnose chat 502 paths with redacted local fixtures before another authorized live run. Review six-turn window, then verify new code on Render and Neon after owner deployment.
 
 ## Half done
-No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. Live eval incomplete.
+No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. In genie/server/agent.ts investigate incomplete lookups for live cases 15 and 23. Chat returned 502 without a recorded provider code. Cases 9, 14, 21 and 27 recorded provider 503. The new allergen response for 19, 26 and 33 is tested locally only.
 
 ## Traps to remember
 - Render free tier sleeps after 15 idle minutes (~50s cold start).

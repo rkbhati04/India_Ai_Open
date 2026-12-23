@@ -379,7 +379,10 @@ test('Hyderabad paneer refinement, spelling, quantity and numbered checkout use 
   const just = await turn(h, broad, 'i want just paneer');
   assert.match(just.reply, /just paneer.*preparation/);
   assert.equal(just.reply.split('?').length, 2);
-  const exact = await turn(h, just, 'order panneer tikka salad two');
+  const preparation = await turn(h, just, 'tikka salad');
+  assert.equal(preparation.trace[0].input.query, 'paneer tikka salad');
+  assert.ok(preparation.recommendations.length);
+  const exact = await turn(h, preparation, 'order panneer tikka salad two');
   assert.equal(exact.servingCount, 2);
   assert.equal(exact.trace[0].input.query, 'paneer tikka salad');
   assert.ok(exact.recommendations.length >= 5);
@@ -427,4 +430,32 @@ test('Hinglish dish choice and quantity edits do not imply consent', async () =>
   assert.match(edit.reply, /1 x /);
   assert.equal(prompts.length, before);
   assert.ok(!edit.trace.some(t => t.tool === 'place_order'));
+});
+
+test('ambiguous health and quantity follow-ups only search after one focused question', async () => {
+  const h = await user('veg');
+  const before = prompts.length;
+  const clarify = await turn(h, null, 'i want to eat some healthy dish');
+  assert.match(clarify.reply, /no verified nutrition facts/);
+  assert.equal(clarify.reply.split('?').length, 2);
+  const food = await turn(h, clarify, 'something steamed');
+  assert.equal(food.trace[0].input.query, 'idli');
+  const quantity = await turn(h, food, 'order 0 dosa');
+  assert.match(quantity.reply, /How many servings/);
+  const selected = await turn(h, quantity, 'two');
+  assert.equal(selected.servingCount, 2);
+  assert.equal(selected.trace[0].input.query, 'dosa');
+  assert.deepEqual((await (await fetch(origin + '/api/cart', { headers: h })).json()).items, []);
+  assert.equal(prompts.length, before);
+});
+
+test('a named allergen conflict explains why before proposing any substitute', async () => {
+  const h = await user('nonveg', 'Bengaluru', ['egg']);
+  const before = prompts.length;
+  const reply = await turn(h, null, 'egg fried rice please');
+  assert.match(reply.reply, /allergen restrictions exclude egg/);
+  assert.equal(reply.reply.split('?').length, 2);
+  assert.deepEqual(reply.recommendations, []);
+  assert.equal(prompts.length, before);
+  assert.deepEqual((await (await fetch(origin + '/api/cart', { headers: h })).json()).items, []);
 });

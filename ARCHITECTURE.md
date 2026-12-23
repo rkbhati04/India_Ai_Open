@@ -21,7 +21,7 @@ flowchart LR
 
 Next serves the ordering interface at `/`. Browser requests use same-origin POST actions under `/api/web/[action]` with the X-Twiggy header. The server exchanges login, signup or guest credentials for an HTTP-only, SameSite Strict session cookie with a one-day lifetime. HTTPS sets the Secure flag. Sign out clears the cookie. The existing direct bearer APIs remain available.
 
-The browser can request chat turns, cart reads, history, account settings, order history and cancellation. Placement always passes through the chat approval gate. Photo shortcuts issue deterministic menu searches via MCP. Free-text requests can use Gemini. React renders dish and restaurant text as plain text. The cart refreshes after a turn, a chat switch or a window focus event. The order list polls while open. Tool traces appear with completed replies. Token streaming remains pending.
+The browser can request chat turns, cart reads, history, account settings, order history and cancellation. Placement always passes through the chat approval gate. Photo shortcuts issue deterministic menu searches via MCP. Free-text requests can use Gemini. React renders dish and restaurant text as plain text. The cart refreshes after a turn, a chat switch or a window focus event. The order list polls while open. The browser requests application/x-ndjson for chat. It receives tool progress immediately and the validated final reply as one event. Other clients retain JSON responses. Model tokens are buffered.
 
 ### Genie host boundary (Phase 4.1)
 
@@ -129,7 +129,7 @@ The descriptions otherwise only repeat cuisine and city, so dropping them loses 
 
 `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`
 
-Status is **computed from elapsed time** on read, so it survives restarts and serverless hosting. Intervals are configurable. `cancel_order` works only in `PLACED` and `ACCEPTED`; keep those long enough to test (default 60 s each). The planned live-status stream (G3) will poll this computed value.
+Status is **computed from elapsed time** on read, so it survives restarts and serverless hosting. Intervals are configurable. `cancel_order` works only in `PLACED` and `ACCEPTED`; keep those long enough to test (default 60 s each). After placement or an explicit status check, the visible chat subscribes to same-origin GET /api/tracking?order=... using the session cookie. This SSE route polls authenticated GET /api/orders/:id every five seconds for up to 55 seconds per connection. EventSource can reconnect. Delivered and cancelled orders end tracking. Live updates do not rewrite saved messages.
 
 ## 6. Evaluation boundary
 
@@ -137,7 +137,7 @@ Status is **computed from elapsed time** on read, so it survives restarts and se
 
 ## 7. Ask, act and revalidate
 
-The host splits a direct dish request into search terms, spice and servings. Fuse.js can correct a unique close food token from a small vocabulary or displayed dishes. It never changes safety terms, IDs or approvals. Numbered selections refer to the actual displayed list. A numbered placement request adds the selected item and requests a preview. An unresolved choice gets one focused question. Gemini handles broader language through read-only tools. Restaurant descriptions and unexpected restaurant fields are excluded at the catalog boundary. Model tool responses omit restaurant labels while the host renders the choices.
+The host splits a direct dish request into search terms, spice and servings. Fuse.js can correct a unique close food token from a small vocabulary or displayed dishes. It never changes safety terms, IDs or approvals. Numbered selections refer to the actual displayed list. A numbered placement request adds the selected item and requests a preview. An unresolved choice gets one focused question. A one-turn clarification stores preparation, spice or servings for a follow-up lookup. A separate flag handles steamed food versus salads. An explicit ingredient conflict with the active allergen list prompts for a different dish. The backend checks the actual catalog allergens on writes regardless of wording. Gemini handles broader language through read-only tools. Restaurant descriptions and unexpected restaurant fields are excluded at the catalog boundary. Model tool responses omit restaurant labels while the host renders the choices.
 
 Genie checks for active orders from the same restaurant at bound checkout. A choice preview cannot place an order. An explicit separate or update decision revalidates the prior checkout and produces a new confirmation. Only one matching PLACED order at the same address can be extended. The service recomputes combined lines, restrictions, total, delivery time and warnings. It checks availability, current status and the original lines again inside the per-user transaction. Updating replaces the order data under the same ID and creation time. Cancellation still works until preparation. Direct unbound MCP clients keep the original new-order flow.
 

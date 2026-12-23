@@ -11,7 +11,9 @@
 - **M6** Eval script, at least 25 intents (we run all 40), results in README.
 
 **Good to have:** G1 streaming with tool trace, G2 memory from past orders, G3 live tracking.
-**Bonus:** Hinglish first; voice if time remains.
+Genie streams tool progress and displays the validated final reply together. Live order events use session-scoped SSE. Past-order suggestions use delivered dishes checked against current menus.
+
+**Bonus behavior tested locally.** Hinglish commands cover selected searches and cart edits. Browser speech input fills an editable draft. The user sends it separately. Speech output is optional. Neither feature bypasses checkout.
 
 ## 2. Stack
 

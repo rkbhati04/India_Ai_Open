@@ -41,23 +41,31 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [ ] Before final prototype compare the temporary six-turn window against shorter, longer and token-budgeted histories. Measure older-reference accuracy, violations, input tokens and latency.
 - [ ] Deploy updated Twiggy and verify saved conversations against Neon through Render.
 - [x] 4.6 Responsive desktop and mobile ordering, signup, login, preferences, menu, tool trace, cart and orders.
-- [ ] Stream chat responses and push order updates into chat.
+- [x] Stream tool activity and push order updates into chat. G1 remains partial because reply text arrives after validation.
 - [x] 4.5.1-3 Bind trusted checkout state to a conversation and return a structured MCP preview.
 - [x] 4.5.4-6 Require explicit approval and a second turn for budget or high-value exceptions, then issue a receipt.
 - [x] 4.5.7-9 Test replay, race, forged history and lost responses locally. Document recovery and deployment.
 - [ ] Verify Phase 4.5 against Render and Neon after deployment.
-- [ ] Evaluate clarification and multi-turn edits across sample intents.
+- [x] Evaluate clarification and multi-turn edits across sample intents and regression tests.
 
-## Phase 5: Evals (M6)
+## Phase 5: Agent quality and evals (M6)
+- [x] 5.1 Direct dish requests, conservative typo correction and quantities.
+- [x] 5.2 Explain ambiguity and use the next answer to refine the lookup.
+- [x] 5.3 Check active orders at the same restaurant before checkout.
+- [x] 5.4 Add to a PLACED order only after explicit selection, fresh review and confirmation. Recheck availability and status at commit.
+- [x] 5.5 Optional local MiniLM retrieval tested with pgvector in PGlite.
+- [x] 5.6 Account-scoped preferences and delivered-order suggestions.
+- [x] 5.7 Integrated verification and reporting.
 - [x] Runner for all 40 intents with database-based checks.
 - [x] Record one real failure, its cause and fix.
-- [x] Publish offline and partial live numbers in README.
-- [ ] Complete at least 25 live cases once free quota is available. Gemini stopped at case 6 (429).
+- [x] Publish offline and live numbers in README.
+- [x] Attempted 40 live cases with pacing. 28 passed. See README for failure breakdown.
 
 ## Phase 6: Extras, only if Phases 1 to 5 pass
-- [ ] Hinglish.
-- [ ] G2 past-order memory, G3 live status.
-- [ ] Voice.
+- [x] Selected Hinglish commands tested locally.
+- [x] G2 past-order suggestions and G3 order status via SSE tested locally.
+- [x] Voice draft and read-aloud controls tested with simulated browser APIs.
+- [ ] Verify physical microphone, speech playback and production deployment.
 
 ## Schedule (submit by 25 December)
 

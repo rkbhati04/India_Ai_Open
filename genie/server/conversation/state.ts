@@ -27,6 +27,13 @@ const memory = z.object({
   recommendations: z.array(recommendation).max(50).default([]),
   previousLists: z.array(z.array(recommendation).max(50)).max(5).default([]),
   constraints: constraints.default({}),
+  // Clarification answers can initiate a new lookup only, never a write.
+  clarifyHealthy: z.boolean().optional(),
+  clarification: z.object({
+    kind: z.enum(['preparation', 'spice', 'servings']),
+    query: z.string().regex(/^[a-z][a-z -]{0,78}$/),
+    servings: z.number().int().positive(), spicy: z.boolean(),
+  }).optional(),
   pending: pending.optional(), lastDishId: id.optional(), cartKey: z.string().optional(),
 });
 export type Memory = z.infer<typeof memory>;

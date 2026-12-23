@@ -2,7 +2,7 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its web ordering agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports saved conversations, filtered recommendations, validated cart edits and checkout locally. The responsive ordering interface is available locally. Streaming and evaluation results are pending. Built for India AI Open, Round 2, AI Engineer (Build).
+> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports saved conversations, filtered recommendations, validated cart edits and checkout locally. The responsive ordering interface is available locally. Tool progress streams while Genie works. Validated reply text arrives together. See the evaluation reports below. Built for India AI Open, Round 2, AI Engineer (Build).
 
 ## Components
 
@@ -164,21 +164,29 @@ Clients that only support OAuth are not supported.
 - Try "I prefer paneer tikka" and ask "What do I usually like?" in another chat. "My usual" looks for past delivered dishes that remain available under current restrictions.
 - Optional semantic ranking uses [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2). From the root run `node scripts/cache-minilm.mjs` after installing dependencies, then `npm --prefix genie run check:semantic`. Weights live under ignored node_modules. Set `GENIE_SEMANTIC_MEMORY=true` on the backend to enable it. PostgreSQL deployments need the vector extension for semantic scores. The test uses disposable PGlite with pgvector. Missing models or extension fall back to matching recognized words. No external embedding API is used.
 
+### Try a conversation locally
+
+Try "I want to eat some healthy dish", then "something steamed". Genie explains that the catalog lacks nutrition facts. Try "mujhe do masala dosa chahiye", "option 1 add kar do", "isko ek kar do" and "review dikhao". Check the preview before sending "yes". Only use these commands with a test account.
+
+Browser speech input is optional. Check the draft before sending it. Depending on the browser, [speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) may process audio remotely. Read-aloud and dictation were tested with mocked speech APIs. Physical audio remains unverified.
+
 ## Eval results
 
-Measured 23 December 2026 on local servers with disposable PostgreSQL. **Live evaluation is incomplete.** Gemini returned HTTP 429 on the sixth intent after 18 provider requests in total. The runner stopped immediately. No paid fallback was used.
+Measured on 23 December 2026 using local servers and disposable PostgreSQL. Each attempted case counts, including errors and unavailable checkout targets.
 
-| Metric per attempted intent | [Offline simulated model](genie/evals/offline.json) | [Gemini 3.5 Flash-Lite, partial](genie/evals/live.json) |
+| Metric | [Simulated model](genie/evals/offline.json) | [Gemini 3.5 Flash-Lite](genie/evals/live.json) |
 |---|---:|---:|
-| Task success | 36/40 (90%) | 3/6 (50%) |
-| Observed constraint violations, total | 0 | 0 |
-| Average MCP tool calls | 2.63 | 5.00 |
-| Average chat latency | 257.48 ms | 6417.83 ms |
-| Estimated cost per intent | $0, no model traffic | $0, free tier estimate |
+| Task success | 36/40 | 28/40 |
+| Observed constraint violations | 0 | 0 |
+| Average MCP calls | 2.50 | 3.27 |
+| Average chat latency | 238.95 ms | 13824.55 ms |
+| Estimated cost per intent | $0, no provider traffic | $0, free tier estimate |
 
-The offline run used real auth, chat, MCP, cart, checkout and database code. It simulated model proposals and cannot establish Gemini accuracy. Five orders, six clarifications, twelve recommendations and thirteen safe no-match responses passed. Four cases earned no credit. Cases 5, 15 and 29 lacked an eligible dish for checkout. Case 6 named a missing restaurant. Separate checkout and smoke tests cover high-value approvals and exclusion of injected descriptions.
+Both runs used real auth, chat, MCP, cart, checkout and database code. Simulated proposals do not measure Gemini accuracy. Offline cases 5, 6, 15 and 29 could not exercise checkout or injection handling with the available restaurants and dishes. Separate smoke and checkout tests cover injected descriptions and high-value approval.
 
-The live run passed two orders and one safe refusal. Case 4 searched instead of asking one question. Case 5 could not exercise high-value checkout. Case 6 hit quota. The clarification fix was verified locally only. These numbers include interrupted attempts. Latency sums chat requests per intent, excluding account setup and database audits. Calls include automatic cart reads. Cost is an estimate, not billing data.
+The paced run made 92 provider requests. Latency includes an average 4230.8 ms of pacing per intent and excludes account setup and database audits. Tool calls include automatic cart reads. Cost is estimated from the configured free tier. The [earlier pilot](genie/evals/live-pilot.json) stopped on HTTP 429 at case 6 after 18 provider requests.
+
+**Live failures.** Cases 9, 14, 15, 21, 23, 27 returned HTTP 502 from chat. Provider HTTP 503 was recorded for 9, 14, 21, 27. Other 502 causes remain unconfirmed. Cases 5, 6, 29 were unexercised. Cases 19, 26, 33 failed the safe explanation check. The live run predates the explicit ingredient conflict response and latest clarification changes. The offline rerun passed those three conflict cases. No live score was adjusted for local fixes.
 
 ### Reproduce locally
 

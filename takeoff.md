@@ -231,3 +231,7 @@ Why: Owner verified a 15 RPM quota and approved the new run.
 ## D-056 | 2026-12-23 22:05 IST | Codex | Proposed
 Decision: Lock and check the live restaurant availability flag at the write boundary as well as validating the catalog.
 Why: Database changes during the process lifetime can make a cached open flag obsolete.
+
+## D-057 | 2026-12-23 22:15 IST | Codex | Proposed
+Decision: Keep one-turn clarification for preparation, spice and quantities. Explain direct allergen conflicts before model lookup and ask for a different dish. Preserve the earlier live scores separately from subsequent offline verification.
+Why: Cases 19, 26 and 33 missed the expected safe explanation despite zero recorded constraint violations.
