@@ -1,6 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { audit, checkPreview } from '../evals/score.mjs';
+import { instrument } from '../evals/provider.mjs';
+
+test('live evaluator spaces individual requests across cases and stops queued calls on 429', async t => {
+  const original = globalThis.fetch;
+  t.after(() => { globalThis.fetch = original; });
+  let time = 0;
+  const starts = [];
+  globalThis.fetch = async () => {
+    starts.push(time);
+    return starts.length === 18 ? new Response(null, { status: 429 })
+      : Response.json({ usageMetadata: { totalTokenCount: 10 } });
+  };
+  const meter = instrument(true, { now: () => time, wait: async ms => { time += ms; } });
+  const first = { requests: 0, tokens: 0 };
+  const second = { requests: 0, tokens: 0 };
+  const send = () => fetch('https://generativelanguage.googleapis.com/test');
+  meter.record(first);
+  await Promise.all(Array.from({ length: 16 }, send));
+  meter.record(second);
+  const results = await Promise.allSettled([send(), send(), send()]);
+  assert.deepEqual(starts, Array.from({ length: 18 }, (_, i) => i * 5000));
+  assert.equal(first.requests, 16);
+  assert.equal(second.pacingMs, 10000);
+  assert.equal(second.providerStatus, 429);
+  assert.equal(results[2].status, 'rejected');
+  assert.equal(meter.stopped(), true);
+});
 
 test('scorer catches unsafe persisted state even if chat claims success', () => {
   const row = { address: 'home', chat: 'current', violations: [] };

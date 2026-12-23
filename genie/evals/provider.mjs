@@ -17,8 +17,13 @@ function offline(payload) {
   return Response.json({ candidates: [{ content: { role: 'model', parts: [part] }, finishReason: 'STOP' }] });
 }
 
-export function instrument(live) {
+import { setTimeout as sleep } from 'node:timers/promises';
+
+// One queue per run. Several model requests can belong to a single user turn.
+export function instrument(live, { now = () => performance.now(), wait = sleep } = {}) {
   const original = globalThis.fetch;
+  let nextStart = 0;
+  let queue = Promise.resolve();
   let current;
   let stopped = false;
   if (!live) process.env.GEMINI_API_KEY = 'offline-only';
@@ -35,16 +40,29 @@ export function instrument(live) {
       throw new Error('Unexpected external request');
     }
     if (!live) return offline(JSON.parse(init.body));
-    if (stopped) throw new Error('Provider stopped');
-    current.requests++;
-    const response = await original(url, init);
-    if ([401,403,429].includes(response.status)) stopped = true;
-    if (response.ok) {
-      const { usageMetadata } = await response.clone().json();
-      if (usageMetadata?.totalTokenCount == null) current.missingUsage = true;
-      else current.tokens += usageMetadata.totalTokenCount;
-    } else current.providerStatus = response.status;
-    return response;
+    const row = current;
+    const request = queue.then(async () => {
+      if (stopped) throw new Error('Provider stopped');
+      const signal = init?.signal ?? (url instanceof Request ? url.signal : undefined);
+      const queued = now();
+      while (now() < nextStart) {
+        await wait(Math.ceil(nextStart - now()), undefined, { signal });
+      }
+      signal?.throwIfAborted();
+      row.pacingMs = (row.pacingMs ?? 0) + Math.round(now() - queued);
+      nextStart = now() + 5000;
+      row.requests++;
+      const response = await original(url, init);
+      if ([401,403,429].includes(response.status)) stopped = true;
+      if (response.ok) {
+        const { usageMetadata } = await response.clone().json();
+        if (usageMetadata?.totalTokenCount == null) row.missingUsage = true;
+        else row.tokens += usageMetadata.totalTokenCount;
+      } else row.providerStatus = response.status;
+      return response;
+    });
+    queue = request.then(() => {}, () => {});
+    return request;
   };
   return { record(row) { current = row; }, stopped: () => stopped };
 }

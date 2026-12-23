@@ -199,3 +199,7 @@ Why: Pilot cases 8 and 22 lost the second serving. A refusal cannot demonstrate 
 ## D-048 | 2026-12-23 14:09 IST | Codex | Proposed
 Decision: Handle generic requests without dish or preference cues by asking one cuisine question before search. Keep the original partial live score.
 Why: Gemini searched on case 4. Local tests verify the correction. Case 6 hit quota, so no further live calls were made.
+
+## D-049 | 2026-12-23 14:18 IST | Codex | Proposed
+Decision: Space Gemini calls in the live evaluator at least five seconds apart across all turns and cases. Record pacing time separately and retain the quota stop.
+Why: The dashboard showed 17 requests against a 15 RPM limit. One case can trigger multiple provider requests.

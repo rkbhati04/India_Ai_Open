@@ -184,6 +184,8 @@ npm --prefix genie run build
 npm --prefix genie run eval
 ```
 
+After the partial run, we added a five-second minimum between Gemini request starts in each live evaluator process (12 RPM against the observed 15 RPM limit). Run one evaluator at a time. Other traffic on the project can still cause a 429. The runner stops on that response without retrying. New reports include pacing in chat latency and record the average wait separately as `averagePacingMs`.
+
 For a live run, configure a free-tier `GEMINI_API_KEY` in ignored `genie/.env.local` and run `npm --prefix genie run eval:live`. This sends synthetic prompts and tool results to Google and consumes quota. Both modes overwrite their respective JSON reports after each attempt. Inspect individual results even on exit code zero. The runner sends each original intent as a fresh user, selects option 1 for eligible ordering tasks, requests checkout and confirms only after validating the preview. It checks persisted state after every turn.
 
 **Walkthrough failure.** In the [initial offline pilot](genie/evals/offline-sample.json), cases 8 and 22 requested two servings. Selecting option 1 reset the quantity to one. Genie now displays the serving count and carries it into the selection unless the user specifies another quantity. Both cases passed through checkout on rerun. The pilot predates stricter scoring for unexercised cases.

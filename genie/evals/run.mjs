@@ -120,6 +120,7 @@ async function save() {
     passed: sum(r => Number(r.pass)), unexercised: sum(r => Number(r.result === 'unexercised')),
     violations: sum(r => r.violations.length),
     averageCalls: mean(r => r.tools.length), averageLatencyMs: mean(r => r.latencyMs),
+    ...(live && { averagePacingMs: mean(r => r.pacingMs ?? 0) }),
     providerRequests: sum(r => r.requests), tokens: live && !rows.some(r => r.missingUsage) ? sum(r => r.tokens) : null,
     estimatedUSDPerIntent: 0, costBasis: live ? 'configured free tier, not invoice data' : 'no provider calls',
   };
