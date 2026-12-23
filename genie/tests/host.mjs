@@ -390,3 +390,41 @@ test('Hyderabad paneer refinement, spelling, quantity and numbered checkout use 
   assert.ok(!preview.trace.some(t => t.tool === 'place_order'));
   assert.equal(prompts.length, before);
 });
+
+test('preferences cross chats for the owner only and cannot authorize operations', async () => {
+  const h = await user('veg');
+  const other = await user('veg');
+  const before = prompts.length;
+  await turn(h, null, 'I prefer paneer tikka');
+  const result = await turn(h, null, 'What do I usually like?');
+  assert.match(result.reply, /paneer tikka/);
+  assert.doesNotMatch((await turn(other, null, 'What do I usually like?')).reply, /paneer/);
+  await turn(h, null, 'I dislike paneer tikka');
+  assert.doesNotMatch((await turn(h, null, 'What do I usually like?')).reply, /paneer/);
+  assert.match((await turn(h, null, 'my usual')).reply, /no delivered orders/);
+  assert.equal(prompts.length, before);
+});
+
+test('opt-in stream emits real tool progress before the validated reply', async () => {
+  const h = await user('veg');
+  const res = await chat({ ...h, Accept: 'application/x-ndjson' }, { message: 'order dosa' });
+  assert.match(res.headers.get('content-type'), /ndjson/);
+  const events = (await res.text()).trim().split('\n').map(line => JSON.parse(line));
+  assert.deepEqual(events.slice(0,-1), [{ tool: 'view_cart' }, { tool: 'search_restaurants' }]);
+  assert.equal(events.at(-1).status, 200);
+  assert.ok(events.at(-1).result.recommendations.length > 0);
+});
+
+test('Hinglish dish choice and quantity edits do not imply consent', async () => {
+  const h = await user('veg');
+  const before = prompts.length;
+  const options = await turn(h, null, 'mujhe do masala dosa chahiye');
+  assert.equal(options.servingCount, 2);
+  assert.match(options.reply, /Kaunsa option/);
+  const add = await turn(h, options, 'option 1 add kar do');
+  assert.match(add.reply, /2 x .*order place nahi hua/);
+  const edit = await turn(h, add, 'isko ek kar do');
+  assert.match(edit.reply, /1 x /);
+  assert.equal(prompts.length, before);
+  assert.ok(!edit.trace.some(t => t.tool === 'place_order'));
+});

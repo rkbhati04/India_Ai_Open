@@ -78,7 +78,19 @@ export async function history(token: string, input: z.infer<typeof chatBody>, si
     return request('/' + binding.conversation_id + '/checkout', action ? 'POST' : 'GET',
       action ? { action, confirmation_id, version: binding.version } : undefined);
   }
-  return { state, recent, binding, checkout, async save(assistant: string) {
+  async function orders() {
+    const res = await fetch(new URL('/api/orders', mcpEndpoint()), {
+      signal, redirect: 'error', cache: 'no-store', headers: { Authorization: 'Bearer ' + token },
+    });
+    if (!res.ok) throw new HistoryError(502);
+    return z.array(z.object({ restaurant_id: restaurant, status: z.string(),
+      items: z.array(z.object({ dish_id: id })) })).parse((await res.json()).orders);
+  }
+  async function preferences() {
+    const result = await request('/preferences', 'POST', { query: input.message });
+    return z.array(z.string().regex(/^[a-z ]{1,65}$/)).max(3).parse(result.foods);
+  }
+  return { state, recent, binding, checkout, preferences, orders, async save(assistant: string) {
     const next = await request('/' + saved.id, 'PATCH', {
       version: saved.version, turn: { user: input.message, assistant }, state: memory.parse(state),
     });

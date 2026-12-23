@@ -507,7 +507,7 @@ export async function createApp(testPool?: PoolLike) {
     try {
       const orders = await runForUser(owner.id, (user, svc) => svc.listOrders(user));
       res.json({ orders: orders.map(order => ({
-        ...formatTracking(order), restaurant: order.restaurant.name, created_at: order.createdAt,
+        ...formatTracking(order), restaurant: order.restaurant.name, restaurant_id: order.restaurant.id, created_at: order.createdAt,
       })) });
     } catch (err) {
       handleApiError(res, err);

@@ -215,3 +215,15 @@ Why: Repeated search, lost quantity and the wrong dish were visible in the owner
 ## D-052 | 2026-12-23 21:50 IST | Owner | Accepted
 Decision: Detect same-restaurant orders, ask before a duplicate, allow additions only before acceptance and preserve the two-step cancellation window.
 Why: The user wants an explicit choice and an unchanged original order after acceptance.
+
+## D-053 | 2026-12-23 21:57 IST | Codex | Proposed
+Decision: Rank only recognized taste statements from owner-scoped history, with optional local embeddings and no required database migration.
+Why: Preference context cannot authorize checkout. Weak semantic matches are unreliable.
+
+## D-054 | 2026-12-23 22:01 IST | Codex | Proposed
+Decision: Stream tool activity while holding the final response until validation completes. Push the computed order status to the chat from an authenticated SSE endpoint.
+Why: Preserve reliable checkout decisions while showing progress.
+
+## D-055 | 2026-12-23 22:03 IST | Owner | Accepted
+Decision: Run a new paced evaluation of 40 synthetic cases against the existing free Gemini project. Stop on quota errors and keep order data local.
+Why: Owner verified a 15 RPM quota and approved the new run.

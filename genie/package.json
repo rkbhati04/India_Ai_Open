@@ -11,6 +11,7 @@
     "start": "next start -p 3001",
     "eval": "node --import tsx evals/run.mjs",
     "eval:live": "node --import tsx --env-file-if-exists=.env.local evals/run.mjs --live",
+    "check:semantic": "node --import tsx --test tests/semantic.mjs",
     "check:agent": "node --import tsx --env-file-if-exists=.env.local --test tests/live-agent.mjs",
     "test": "node --conditions=react-server --import tsx --test tests/gemini.mjs tests/references.mjs && node --import tsx --test tests/host.mjs tests/checkout.mjs tests/evals.mjs tests/orderChanges.mjs",
     "check:gemini": "node --conditions=react-server --import tsx --env-file-if-exists=.env.local scripts/check-gemini.ts"
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-pgvector": "^0.2.0",
     "@types/node": "^22.10.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",

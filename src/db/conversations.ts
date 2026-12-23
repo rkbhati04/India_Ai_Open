@@ -1,3 +1,4 @@
+import { rankPreferences } from '../services/preferences.js';
 import { randomUUID } from 'node:crypto';
 import type { Queryable } from './pool.js';
 
@@ -29,6 +30,21 @@ export class ConversationStore {
     chats.set(id, chat);
     this.memory.set(userId, chats);
     return structuredClone(chat);
+  }
+
+  async preferences(userId: string, query: string) {
+    const history = this.db
+      ? (await this.db.query<{ message: string }>(
+          `select m->>'user' as message from
+             (select messages, updated_at from conversations where user_id = $1 order by updated_at desc limit 20) c,
+             lateral jsonb_array_elements(c.messages) with ordinality as t(m, i)
+           where m->>'user' ilike 'i %' order by updated_at desc, i desc limit 100`, [userId]
+        )).rows.map(row => row.message)
+      : [...(this.memory.get(userId)?.values() ?? [])]
+          .sort((a,b) => b.updatedAt.getTime() - a.updatedAt.getTime()).slice(0,20)
+          .flatMap(chat => chat.messages.slice().reverse().map(turn => turn.user))
+          .filter(text => /^i /i.test(text)).slice(0,100);
+    return rankPreferences(query, history, this.db);
   }
 
   async list(userId: string): Promise<Summary[]> {

@@ -132,3 +132,15 @@ Status is **computed from elapsed time** on read, so it survives restarts and se
 ## 6. Evaluation boundary
 
 `genie/evals/local.mjs` starts a local production build of Genie and a separate HTTP listener for Twiggy. Each sequential run injects a fresh PGlite database with the real schema and catalog. Each intent gets a new user. The runner reads persisted state after every chat turn, counts MCP tool calls at the fetch boundary and checks orders against the catalog and confirmation records. The offline transport simulates model responses. The live transport permits Gemini and stops on authorization or quota errors. This harness does not exercise Render, Neon concurrency or browser rendering.
+
+## 7. Ask, act and revalidate
+
+The host splits a direct dish request into search terms, spice and servings. Fuse.js can correct a unique close food token from a small vocabulary or displayed dishes. It never changes safety terms, IDs or approvals. Numbered selections refer to the actual displayed list. A numbered placement request adds the selected item and requests a preview. An unresolved choice gets one focused question. Gemini handles broader language through read-only tools. Restaurant descriptions and unexpected restaurant fields are excluded at the catalog boundary. Model tool responses omit restaurant labels while the host renders the choices.
+
+Genie checks for active orders from the same restaurant at bound checkout. A choice preview cannot place an order. An explicit separate or update decision revalidates the prior checkout and produces a new confirmation. Only one matching PLACED order at the same address can be extended. The service recomputes combined lines, restrictions, total, delivery time and warnings. It checks availability, current status and the original lines again inside the per-user transaction. Updating replaces the order data under the same ID and creation time. Cancellation still works until preparation. Direct unbound MCP clients keep the original new-order flow.
+
+## 8. Optional memory
+
+The authenticated preferences endpoint considers only the owner's last 20 updated chats and up to 100 user messages beginning with "I ". Extract only explicit tastes with recognized food words. Suppress conflicting statements. Ignore assistant text and editable state. Rank up to 12 positive phrases and return at most three. The optional MiniLM path calculates vectors on demand and uses pgvector cosine distance or an in-memory dot product. Exact food terms work without model files. A 0.60 similarity threshold is a provisional retrieval choice, never an approval signal. The six recent exchanges still supply immediate context.
+
+"My usual" ranks dish IDs by frequency across delivered orders, checking up to four recent restaurants through fresh safe menus. Cancelled orders and unavailable items cannot become automatic cart additions. The user selects an option before any edit.

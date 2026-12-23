@@ -37,6 +37,14 @@ export function conversationRouter(
     next();
   });
 
+  router.post('/preferences', async (req, res) => {
+    const input = z.strictObject({ query: z.string().trim().min(1).max(1500) }).safeParse(req.body);
+    if (!input.success) {
+      res.status(400).json({ error: 'Invalid preference query' });
+      return;
+    }
+    res.json({ foods: await store.preferences(res.locals.userId, input.data.query) });
+  });
   router.get('/', async (_req, res) => {
     res.json({ conversations: await store.list(res.locals.userId) });
   });

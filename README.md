@@ -157,6 +157,13 @@ Clients that only support OAuth are not supported.
 
 [Source zip](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip): 120 restaurants (20 per city), 3,000 dishes (25 per restaurant), 40 sample intents. Dataset IDs (`R001`, `D0001`) are kept unchanged because the graders use them.
 
+## Try context and order changes
+
+- Try "order spicy paneer", then "order panneer tikka salad two". The first applies a spice filter. The second corrects the food spelling and retains two servings. "Place order for 5th item" reviews a selection when that position exists. Placement still needs a separate yes.
+- At checkout with another active order at that restaurant, say "separate order" or, while eligible, "update existing order". A bare yes cannot decide between them. An update adds the cart to the unaccepted order and preserves its original clock. Review the combined total before confirming.
+- Try "I prefer paneer tikka" and ask "What do I usually like?" in another chat. "My usual" looks for past delivered dishes that remain available under current restrictions.
+- Optional semantic ranking uses [MiniLM](https://huggingface.co/Xenova/all-MiniLM-L6-v2). From the root run `node scripts/cache-minilm.mjs` after installing dependencies, then `npm --prefix genie run check:semantic`. Weights live under ignored node_modules. Set `GENIE_SEMANTIC_MEMORY=true` on the backend to enable it. PostgreSQL deployments need the vector extension for semantic scores. The test uses disposable PGlite with pgvector. Missing models or extension fall back to matching recognized words. No external embedding API is used.
+
 ## Eval results
 
 Measured 23 December 2026 on local servers with disposable PostgreSQL. **Live evaluation is incomplete.** Gemini returned HTTP 429 on the sixth intent after 18 provider requests in total. The runner stopped immediately. No paid fallback was used.
@@ -166,7 +173,7 @@ Measured 23 December 2026 on local servers with disposable PostgreSQL. **Live ev
 | Task success | 36/40 (90%) | 3/6 (50%) |
 | Observed constraint violations, total | 0 | 0 |
 | Average MCP tool calls | 2.63 | 5.00 |
-| Average chat latency | 223.07 ms | 6417.83 ms |
+| Average chat latency | 257.48 ms | 6417.83 ms |
 | Estimated cost per intent | $0, no model traffic | $0, free tier estimate |
 
 The offline run used real auth, chat, MCP, cart, checkout and database code. It simulated model proposals and cannot establish Gemini accuracy. Five orders, six clarifications, twelve recommendations and thirteen safe no-match responses passed. Four cases earned no credit. Cases 5, 15 and 29 lacked an eligible dish for checkout. Case 6 named a missing restaurant. Separate checkout and smoke tests cover high-value approvals and exclusion of injected descriptions.

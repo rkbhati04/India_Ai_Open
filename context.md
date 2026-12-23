@@ -1,11 +1,14 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 21:50 IST by Codex
+**Last updated:** 2026-12-23 22:03 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Hinglish lookup, quantity edits and optional speech controls passed 52 Genie tests and 5 Chrome tests. Speech APIs mocked. Live free-tier rerun started. Prior 429 report saved as live-pilot.json.
+- Browser requests stream tool progress via NDJSON and render validated replies. SSE order updates are scoped to the session. 51 Genie tests passed including foreign-user denial and terminal cancellation. No token streaming.
+- 5.5-7. Owner-scoped preferences, delivered-order suggestions and optional local MiniLM retrieval tested with PGlite/pgvector. Offline 36/40, no observed violations, 257.48 ms average, four unavailable branches. Existing live report still partial.
 - 5.3-4 local. Genie checks active same-restaurant orders at checkout. PLACED-only additions require separate decision, new preview and approval. Verified isolated PGlite order identity, closed/accepted/cancelled races, injected description exclusion, 67 backend tests, 47 Genie tests plus one PostgreSQL replay, four Chrome tests and smoke.
 - 5.1-2 local build and 45 Genie tests passed, including the Hyderabad paneer replay, spelling correction, spice filter, servings and ordinal checkout preview. No live provider calls.
 - Cart replies now give serving prices, plain delivery estimates and review instructions. Verified the Hyderabad two-serving INR 572 / 32 minute example on 3103. Both builds, 59 backend tests, 44 Genie tests and smoke passed. Browser suite not rerun for copy changes.
@@ -26,7 +29,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Implement isolated preference recall, then rerun integrated evals and document. No deployment or shared DB migration.
+Monitor the paced live runner. Update README with actual results. Do not rebuild Genie while evaluation is running.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. Live eval incomplete.
