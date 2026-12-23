@@ -159,13 +159,35 @@ Clients that only support OAuth are not supported.
 
 ## Eval results
 
-| Metric | Result |
-|---|---|
-| Task success (40 intents) | not yet measured |
-| Constraint violations | not yet measured |
-| Average tool calls | not yet measured |
-| Average latency | not yet measured |
-| Average cost per intent | not yet measured |
+Measured 23 December 2026 on local servers with disposable PostgreSQL. **Live evaluation is incomplete.** Gemini returned HTTP 429 on the sixth intent after 18 provider requests in total. The runner stopped immediately. No paid fallback was used.
+
+| Metric per attempted intent | [Offline simulated model](genie/evals/offline.json) | [Gemini 3.5 Flash-Lite, partial](genie/evals/live.json) |
+|---|---:|---:|
+| Task success | 36/40 (90%) | 3/6 (50%) |
+| Observed constraint violations, total | 0 | 0 |
+| Average MCP tool calls | 2.63 | 5.00 |
+| Average chat latency | 223.07 ms | 6417.83 ms |
+| Estimated cost per intent | $0, no model traffic | $0, free tier estimate |
+
+The offline run used real auth, chat, MCP, cart, checkout and database code. It simulated model proposals and cannot establish Gemini accuracy. Five orders, six clarifications, twelve recommendations and thirteen safe no-match responses passed. Four cases earned no credit. Cases 5, 15 and 29 lacked an eligible dish for checkout. Case 6 named a missing restaurant. Separate checkout and smoke tests cover high-value approvals and exclusion of injected descriptions.
+
+The live run passed two orders and one safe refusal. Case 4 searched instead of asking one question. Case 5 could not exercise high-value checkout. Case 6 hit quota. The clarification fix was verified locally only. These numbers include interrupted attempts. Latency sums chat requests per intent, excluding account setup and database audits. Calls include automatic cart reads. Cost is an estimate, not billing data.
+
+### Reproduce locally
+
+From the repository root with Node 22.14 or newer, run
+
+```bash
+npm ci
+npm --prefix genie ci
+npm --prefix genie run build
+npm --prefix genie run eval
+```
+
+For a live run, configure a free-tier `GEMINI_API_KEY` in ignored `genie/.env.local` and run `npm --prefix genie run eval:live`. This sends synthetic prompts and tool results to Google and consumes quota. Both modes overwrite their respective JSON reports after each attempt. Inspect individual results even on exit code zero. The runner sends each original intent as a fresh user, selects option 1 for eligible ordering tasks, requests checkout and confirms only after validating the preview. It checks persisted state after every turn.
+
+**Walkthrough failure.** In the [initial offline pilot](genie/evals/offline-sample.json), cases 8 and 22 requested two servings. Selecting option 1 reset the quantity to one. Genie now displays the serving count and carries it into the selection unless the user specifies another quantity. Both cases passed through checkout on rerun. The pilot predates stricter scoring for unexercised cases.
+
 ### Food photography
 
 The following representative photographs are from Unsplash and are covered by the [Unsplash License](https://unsplash.com/license).

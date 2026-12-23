@@ -1,16 +1,16 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 01:14 IST by Codex
+**Last updated:** 2026-12-23 14:09 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
-- Phase 5 in progress. PGlite isolated evaluation through Next + Twiggy + MCP. First 25 offline pilot found incorrect cart quantity for cases 8 and 22. Case 5 has no Paneer Biryani in Pune. Next fix serving quantity, validate full run and separate unreachable branches.
-- Cross-menu fix on 883c08c. Use http://localhost:3102 with existing in-memory backend 127.0.0.1:3100. Old 3101 frontend is stale. No deployment.
+- Phase 5. Isolated PostgreSQL + Next + MCP. Cases 8 and 22 lost quantity in pilot, now fixed. Offline 36/40, 4 unexercised. npm run eval:live stopped on Gemini HTTP 429 in case 6. No more live calls this session.
+- Cross-menu fix on 067d204. Use http://localhost:3102 with existing in-memory backend 127.0.0.1:3100. Old 3101 frontend is stale. No deployment.
 - Verified Sweet Corner 85 item 23 after Desi Cafe 55 item 17, keep/replace buttons and typed confirmations. Tested recovery on simulated old history. Store up to five earlier lists plus current per chat.
 - INR formatting via Intl. Plain dish orders use MCP search. No samosa in catalog, so no match is expected. Browse lists nearby restaurants then opens their safe menu. New preview returned 18 eligible restaurants for Bengaluru veg.
-- Both builds, 59 backend tests, local smoke, 39 Genie tests and 4 Chrome tests passed. General live Gemini prompts not retested. No current failing command.
+- Both builds, 59 backend tests, local smoke, 43 Genie tests and 4 Chrome tests passed.
 - Browser entry genie/app/page.tsx, style.css and art.tsx. Cookie session actions under genie/app/api/web/[action]/route.ts. Authenticated GET /api/orders added to Twiggy. Deploy backend before pointing web app at Render. Browser tests use Playwright + installed Chrome per README. No deployment performed.
 - Bound checkout stages live in order_confirmations.data, never editable history. No new SQL or secrets. Genie uses deterministic host approval. No model tool for placement.
 - Genie POST /api/chat on port 3001 takes message plus conversation_id and version together for continuation. One cart per user. Try checkout, yes, second yes only for warnings requiring approval, order status.
@@ -23,10 +23,10 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Verify deployed authenticated end-to-end flow after owner deploys updated backend and web client. Plan streaming and Phase 5 evaluation.
+After fresh free-tier availability and owner approval, run npm --prefix genie run eval:live and refresh README. Original run stopped on HTTP 429. Case 4 now asks one question, verified offline only. Then verify deployment.
 
 ## Half done
-No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. Evals pending.
+No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. Live eval incomplete.
 
 ## Traps to remember
 - Render free tier sleeps after 15 idle minutes (~50s cold start).

@@ -49,9 +49,10 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [ ] Evaluate clarification and multi-turn edits across sample intents.
 
 ## Phase 5: Evals (M6)
-- [ ] Runner for all 40 intents with database-based checks.
-- [ ] Record one real failure, its cause and fix.
-- [ ] Publish numbers in README.
+- [x] Runner for all 40 intents with database-based checks.
+- [x] Record one real failure, its cause and fix.
+- [x] Publish offline and partial live numbers in README.
+- [ ] Complete at least 25 live cases once free quota is available. Gemini stopped at case 6 (429).
 
 ## Phase 6: Extras, only if Phases 1 to 5 pass
 - [ ] Hinglish.
@@ -83,4 +84,4 @@ Also check:
 ## Walkthrough answers
 1. **Why is the confirmation ID in code?** It binds approval to one user's exact cart, once, for 5 minutes. It does not prove a human agreed; Genie's host gate does that, and external clients rely on their own prompts.
 2. **Ask or act?** Act when constraints narrow the choice; ask once when they don't.
-3. **An eval failure:** fill in from Phase 5 with what actually happened.
+3. **An eval failure:** Cases 8 and 22 lost the second serving when selecting a numbered choice. Genie now carries the requested count into the next selection. The database checks caught the error and verified the fix.

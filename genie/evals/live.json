@@ -1,0 +1,128 @@
+{
+  "summary": {
+    "mode": "gemini-3.5-flash-lite",
+    "timestamp": "2026-12-23T08:36:10.392Z",
+    "attempted": 6,
+    "total": 40,
+    "passed": 3,
+    "unexercised": 1,
+    "violations": 0,
+    "averageCalls": 5,
+    "averageLatencyMs": 6417.83,
+    "providerRequests": 18,
+    "tokens": 23871,
+    "estimatedUSDPerIntent": 0,
+    "costBasis": "configured free tier, not invoice data"
+  },
+  "rows": [
+    {
+      "id": 1,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "view_cart",
+        "add_to_cart",
+        "view_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "requests": 2,
+      "tokens": 2512,
+      "turns": 4,
+      "latencyMs": 4109,
+      "violations": [],
+      "pass": true,
+      "eligible": 6,
+      "result": "ordered"
+    },
+    {
+      "id": 2,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants",
+        "view_cart",
+        "add_to_cart",
+        "view_cart",
+        "preview_order",
+        "view_cart",
+        "place_order"
+      ],
+      "requests": 4,
+      "tokens": 4861,
+      "turns": 4,
+      "latencyMs": 6944,
+      "violations": [],
+      "pass": true,
+      "eligible": 114,
+      "result": "ordered"
+    },
+    {
+      "id": 3,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "requests": 4,
+      "tokens": 5913,
+      "turns": 1,
+      "latencyMs": 8061,
+      "violations": [],
+      "pass": true,
+      "eligible": 0,
+      "result": "no eligible match"
+    },
+    {
+      "id": 4,
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "requests": 2,
+      "tokens": 3353,
+      "turns": 1,
+      "latencyMs": 2255,
+      "violations": [],
+      "pass": false,
+      "eligible": 319,
+      "result": "expected one question"
+    },
+    {
+      "id": 5,
+      "tools": [
+        "view_cart",
+        "search_restaurants",
+        "search_restaurants",
+        "search_restaurants"
+      ],
+      "requests": 4,
+      "tokens": 6494,
+      "turns": 1,
+      "latencyMs": 12474,
+      "violations": [],
+      "pass": false,
+      "eligible": 0,
+      "result": "unexercised"
+    },
+    {
+      "id": 6,
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "requests": 2,
+      "tokens": 738,
+      "turns": 1,
+      "latencyMs": 4664,
+      "violations": [],
+      "pass": false,
+      "eligible": 0,
+      "providerStatus": 429,
+      "result": "chat HTTP 429"
+    }
+  ]
+}

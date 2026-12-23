@@ -128,3 +128,7 @@ The descriptions otherwise only repeat cuisine and city, so dropping them loses 
 `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`
 
 Status is **computed from elapsed time** on read, so it survives restarts and serverless hosting. Intervals are configurable. `cancel_order` works only in `PLACED` and `ACCEPTED`; keep those long enough to test (default 60 s each). The planned live-status stream (G3) will poll this computed value.
+
+## 6. Evaluation boundary
+
+`genie/evals/local.mjs` starts a local production build of Genie and a separate HTTP listener for Twiggy. Each sequential run injects a fresh PGlite database with the real schema and catalog. Each intent gets a new user. The runner reads persisted state after every chat turn, counts MCP tool calls at the fetch boundary and checks orders against the catalog and confirmation records. The offline transport simulates model responses. The live transport permits Gemini and stops on authorization or quota errors. This harness does not exercise Render, Neon concurrency or browser rendering.

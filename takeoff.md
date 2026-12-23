@@ -191,3 +191,11 @@ Why: Validate features together without consuming paid services or writing evalu
 ## D-046 | 2026-12-23 01:14 IST | Codex | Proposed
 Decision: Separate simulated-model regression checks from Gemini measurements. Use disposable PostgreSQL via PGlite, state reads after each turn and actual MCP call counts.
 Why: The initial pilot exposed lost quantities despite successful tool responses. Missing catalog coverage should be visible.
+
+## D-047 | 2026-12-23 14:06 IST | Codex | Proposed
+Decision: Preserve requested servings for the next numbered selection and display that quantity. Count unavailable checkout and injection scenarios as unexercised without awarding success.
+Why: Pilot cases 8 and 22 lost the second serving. A refusal cannot demonstrate checkout or injection handling.
+
+## D-048 | 2026-12-23 14:09 IST | Codex | Proposed
+Decision: Handle generic requests without dish or preference cues by asking one cuisine question before search. Keep the original partial live score.
+Why: Gemini searched on case 4. Local tests verify the correction. Case 6 hit quota, so no further live calls were made.

@@ -88,3 +88,15 @@ test('older menus retain their own ordinals, names, IDs and ambiguity boundaries
   assert.equal(resolveAction('add 2nd item', empty, [b], undefined, undefined,
     [[b, a], [b, paneer]]).kind, 'ask');
 });
+
+test('servings persist across numbered choices but explicit counts take priority', () => {
+  assert.equal(refs.portions('Order chicken biryani for two'), 2);
+  assert.equal(refs.portions('Chicken biryani for two'), 2);
+  assert.equal(refs.portions('Order 10 portions for the office'), 10);
+  for (const msg of ['Show 3 options', 'Under 300', 'Dinner for 300', 'within 30 minutes']) {
+    assert.equal(refs.portions(msg), 1);
+  }
+  const pending = { type: 'choice', quantity: 2 };
+  assert.deepEqual(resolveAction('Add option 1', empty, options, undefined, pending), edit('D3', 2));
+  assert.deepEqual(resolveAction('Add one option 1', empty, options, undefined, pending), edit('D3', 1));
+});

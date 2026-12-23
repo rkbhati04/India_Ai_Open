@@ -59,9 +59,10 @@ type Restaurant = {
   eta_mins: number;
 };
 type Directory = { restaurants?: Restaurant[]; sort?: 'distance' | 'eta' };
-type Turn = Directory & { user: string; assistant: string; trace?: { tool: string; ok: boolean }[]; dishes?: Dish[] };
+type Turn = Directory & { servingCount?: number; user: string; assistant: string; trace?: { tool: string; ok: boolean }[]; dishes?: Dish[] };
 type Reply = Directory & {
   switchPending?: boolean;
+  servingCount?: number;
   showsDishes?: boolean;
   reply: string;
   trace: NonNullable<Turn['trace']>;
@@ -300,6 +301,7 @@ export default function Home() {
           sort: data.sort,
           assistant: data.reply,
           trace: data.trace,
+          servingCount: data.servingCount,
           dishes: data.showsDishes ? data.recommendations : undefined,
         },
       ]);
@@ -651,7 +653,7 @@ export default function Home() {
                                       }
                                     >
                                       <Plus />
-                                      {turn.assistant.includes('Which replacement') ? 'Swap' : 'Add'}
+                                      {turn.assistant.includes('Which replacement') ? 'Swap' : turn.servingCount && turn.servingCount > 1 && i === turns.length - 1 ? 'Add ' + turn.servingCount : 'Add'}
                                     </button>
                                   )}
                                 </div>

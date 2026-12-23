@@ -70,6 +70,15 @@ function selectDish(ref: string, current: readonly Dish[], earlier: readonly (re
   return candidates.size === 1 ? [...candidates.values()][0] : undefined;
 }
 
+// Count portions, never menu positions, prices, time limits or result counts.
+export function portions(message: string) {
+  const text = normalize(message);
+  const explicit = text.match(/^(?:please )?(?:order|get me|bring me) (\w+) (?!options?\b|items?\b)/)?.[1];
+  const word = explicit && count(explicit) > 0 ? explicit : text.match(/\bfor (\w+)(?: people| persons| servings)?(?: please)?$/)?.[1];
+  const n = count(word ?? '');
+  return Number.isSafeInteger(n) && n > 0 && (word === explicit || n <= 10) ? n : 1;
+}
+
 // Only user commands can create an edit. Recommendations supply identifiers in display order.
 export function resolveAction(message: string, cart: Cart, recommendations: readonly Dish[],
   lastDishId?: string, pending?: Pending, earlier: readonly (readonly Dish[])[] = []): Resolution {
@@ -153,7 +162,7 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
   if (addition) {
     const amount = addition[1].match(/^(\w+) (.+)$/);
     if (amount && count(amount[1]) >= 0 && !/^(item|option)$/i.test(amount[2])) return add(amount[2], count(amount[1]));
-    return add(addition[1], 1);
+    return add(addition[1], pending?.type === 'choice' && /^(?:the )?(?:option|item|number) /.test(addition[1]) ? pending.quantity : 1);
   }
   if ((pending?.type === 'choice' || pending?.type === 'switch') &&
       (/^(?:the )?(?:(?:item|option|number)\s*)?#?\d+(?:st|nd|rd|th)?(?:\s|$)/.test(text) ||

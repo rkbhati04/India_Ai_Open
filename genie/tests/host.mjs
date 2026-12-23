@@ -111,9 +111,20 @@ test('tracking returns an owned order and withholds it from a second user', asyn
   assert.ok(!(await denied.text()).includes(order_id));
 });
 
+test('vague requests ask one question before any model lookup or cart change', async () => {
+  const before = prompts.length;
+  for (const message of ['Order me something good', 'Something nice', 'Suggest anything for lunch']) {
+    const data = await (await chat(await user('veg'), { message })).json();
+    assert.equal(data.reply, 'Which cuisine would you like?');
+    assert.deepEqual(data.recommendations, []);
+    assert.deepEqual(data.trace, []);
+  }
+  assert.equal(prompts.length, before);
+});
+
 test('model response without tools can ask one clarifying question', async () => {
   propose = () => [{ text: 'Which cuisine would you like?' }];
-  const r = await chat(await user('veg'), { message: 'Something nice' });
+  const r = await chat(await user('veg'), { message: 'Help me choose a meal' });
   const data = await r.json();
   assert.deepEqual(data.trace, []);
   assert.equal(data.reply, 'Which cuisine would you like?');
