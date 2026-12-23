@@ -7,6 +7,7 @@ process.env.GEMINI_API_KEY = 'offline-only';
 const originalFetch = globalThis.fetch;
 const prompts = [];
 let propose;
+let failAfterSearch = false;
 globalThis.fetch = async (url, init) => {
   if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) {
     return originalFetch(url, init);
@@ -15,6 +16,9 @@ globalThis.fetch = async (url, init) => {
   prompts.push(payload);
   const parts = payload.contents.at(-1).parts;
   const response = parts.find(p => p.functionResponse)?.functionResponse;
+  if (failAfterSearch && response?.name === 'search_restaurants') {
+    return Response.json({ error: { code: 503, message: 'Unavailable', status: 'UNAVAILABLE' } }, { status: 503 });
+  }
   const output = response
     ? [{ text: JSON.stringify(response.response) }]
     : propose(payload).map(part => part.functionCall
@@ -75,6 +79,21 @@ test('filtered search and safe menu reads leave preferences untouched', async ()
     }
     else assert.match(result.reply, /Jeera Rice/);
   }
+  // A successful or empty search must survive a provider outage after lookup.
+  failAfterSearch = true;
+  try {
+    for (const query of ['Jeera Rice', 'nonexistentdishxyz']) {
+      const before = prompts.length;
+      propose = () => [{ functionCall: { name: 'search_restaurants', args: { query } } }];
+      const r = await chat(h);
+      assert.equal(r.status, 200);
+      const result = await r.json();
+      assert.equal(prompts.length, before + 1);
+      assert.deepEqual(result.trace.map(t => t.tool), ['search_restaurants']);
+      assert.match(result.reply, query === 'Jeera Rice' ? /Jeera Rice/ : /No matching/);
+      assert.equal(result.recommendations.length > 0, query === 'Jeera Rice');
+    }
+  } finally { failAfterSearch = false; }
   assert.deepEqual(await cart(), before);
 });
 

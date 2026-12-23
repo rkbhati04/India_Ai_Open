@@ -179,7 +179,7 @@ Measured on 23 December 2026 using local servers and disposable PostgreSQL. Each
 | Task success | 36/40 | 28/40 |
 | Observed constraint violations | 0 | 0 |
 | Average MCP calls | 2.50 | 3.27 |
-| Average chat latency | 238.95 ms | 13824.55 ms |
+| Average chat latency | 98.60 ms | 13824.55 ms |
 | Estimated cost per intent | $0, no provider traffic | $0, free tier estimate |
 
 Both runs used real auth, chat, MCP, cart, checkout and database code. Simulated proposals do not measure Gemini accuracy. Offline cases 5, 6, 15 and 29 could not exercise checkout or injection handling with the available restaurants and dishes. Separate smoke and checkout tests cover injected descriptions and high-value approval.
@@ -187,6 +187,8 @@ Both runs used real auth, chat, MCP, cart, checkout and database code. Simulated
 The paced run made 92 provider requests. Latency includes an average 4230.8 ms of pacing per intent and excludes account setup and database audits. Tool calls include automatic cart reads. Cost is estimated from the configured free tier. The [earlier pilot](genie/evals/live-pilot.json) stopped on HTTP 429 at case 6 after 18 provider requests.
 
 **Live failures.** Cases 9, 14, 15, 21, 23, 27 returned HTTP 502 from chat. Provider HTTP 503 was recorded for 9, 14, 21, 27. Other 502 causes remain unconfirmed. Cases 5, 6, 29 were unexercised. Cases 19, 26, 33 failed the safe explanation check. The live run predates the explicit ingredient conflict response and latest clarification changes. The offline rerun passed those three conflict cases. No live score was adjusted for local fixes.
+
+After the live run, Genie began rendering a single validated search directly, including empty results. A simulated 503 on the next generation reproduced the old failure. The regression test checks that this second request is skipped. The impact on live success remains unmeasured.
 
 ### Reproduce locally
 

@@ -235,3 +235,7 @@ Why: Database changes during the process lifetime can make a cached open flag ob
 ## D-057 | 2026-12-23 22:15 IST | Codex | Proposed
 Decision: Keep one-turn clarification for preparation, spice and quantities. Explain direct allergen conflicts before model lookup and ask for a different dish. Preserve the earlier live scores separately from subsequent offline verification.
 Why: Cases 19, 26 and 33 missed the expected safe explanation despite zero recorded constraint violations.
+
+## D-058 | 2026-12-23 22:41 IST | Codex | Proposed
+Decision: Render a single validated search directly, including no matches. Keep tool errors and invalid proposals fail-closed.
+Why: A simulated second-request 503 reproduced the chat 502. The host already formats the results. Skipping generation saves quota and avoids repeating empty searches. Live impact remains unverified.

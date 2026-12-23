@@ -438,6 +438,9 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       tools: readTools(client, trace, deadline, state, choices, cart),
       stopWhen: [
         stepCountIs(4),
+        // The host renders search results, including empty lists. A second
+        // generation adds no text to that reply and can drop a valid lookup.
+        () => trace.length === 1 && trace[0].tool === 'search_restaurants' && trace[0].ok,
         ({ steps }) => steps.at(-1)?.content.some(part => part.type === 'tool-error') ?? false,
       ],
       prepareStep: ({ stepNumber }) => stepNumber >= 3 || trace.length >= 4
@@ -447,7 +450,9 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       abortSignal: deadline,
     });
     const proposed = result.steps.flatMap(step => step.toolCalls);
-    if (!result.text.trim() || proposed.length !== trace.length ||
+    const directSearch = proposed.length === 1 && proposed[0].toolName === 'search_restaurants' &&
+      trace.length === 1 && trace[0].tool === 'search_restaurants' && result.finishReason === 'tool-calls';
+    if ((!directSearch && !result.text.trim()) || proposed.length !== trace.length ||
         result.steps.some(step => step.content.some(part => part.type === 'tool-error')) ||
         trace.some(entry => !entry.ok)) throw new Error('Incomplete lookup');
     let reply = result.text.trim();
