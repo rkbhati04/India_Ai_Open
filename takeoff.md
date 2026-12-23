@@ -239,3 +239,7 @@ Why: Cases 19, 26 and 33 missed the expected safe explanation despite zero recor
 ## D-058 | 2026-12-23 22:41 IST | Codex | Proposed
 Decision: Render a single validated search directly, including no matches. Keep tool errors and invalid proposals fail-closed.
 Why: A simulated second-request 503 reproduced the chat 502. The host already formats the results. Skipping generation saves quota and avoids repeating empty searches. Live impact remains unverified.
+
+## D-059 | 2026-12-23 22:42 IST | Codex | Proposed
+Decision: Keep the six-pair window pending live recall measurements.
+Why: Structured older references and constraints survived all four offline policies. Twelve pairs roughly doubled history bytes over six for long menus. No first-turn 502 can be explained by older history.

@@ -152,7 +152,9 @@ The root UI uses same-origin POST requests to `/api/web/[action]` with `X-Twiggy
 
 Send a bearer token to the Next.js host with `POST /api/chat`. Start with `{message}` or continue with `{message, conversation_id, version}`. A successful response contains `{reply, trace, tokens, recommendations, conversation_id, version}`. Use the returned version for the next turn.
 
-Gemini receives the latest six complete user/assistant pairs plus structured memory. Full history stays in Twiggy. This temporary limit bounds prompt size and will be evaluated before the final prototype. History and saved recommendations provide context only. They cannot authorize an edit or confirm checkout.
+Gemini receives up to six complete user/assistant pairs plus structured memory. Full history stays in Twiggy. History and saved recommendations provide context only. They cannot authorize an edit or confirm checkout.
+
+The offline history comparison uses 12 synthetic turns with either one or 24 menu lines per reply. For the longer menus, 3, 6 and 12 pairs used about 1,018, 2,035 and 4,090 estimated history tokens respectively (UTF-8 bytes divided by four). An 8,192-byte history budget kept all 12 short pairs and six long pairs. Local prompt preparation averaged under 0.2 ms per policy in this run. Three older dish references resolved correctly and the budget, diet and peanut restriction survived attempted relaxation in every configuration. Those checks exercise structured state independently of prose. They cannot measure Gemini recall, token usage or response latency. Retain six pending a live comparison. All six recorded HTTP 502s were on the first turn.
 
 The host resolves a requested edit in code, checks the live shared cart and calls `add_to_cart` with `expected_items`. Only the host may issue that write. Model lookups use temporary filters. Carry relevant user constraints forward on searches and edits, including diet, excluded allergens, budget and ETA. Commerce enforces the profile and active cart restrictions. Switching chats never restores an earlier cart.
 

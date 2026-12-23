@@ -38,7 +38,8 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] 4.4.7 Test account isolation, old chats and racing edits.
 - [x] 4.4.8 Exercise a six-message synthetic conversation with live Gemini and local Twiggy.
 - [x] 4.4.9 Document history, edits and verification.
-- [ ] Before final prototype compare the temporary six-turn window against shorter, longer and token-budgeted histories. Measure older-reference accuracy, violations, input tokens and latency.
+- [x] Compare 3, 6, 12 and budgeted histories locally. From genie run `node --conditions=react-server --import tsx evals/history.mjs`. See SPECIFICATION.md section on saved chat context.
+- [ ] With owner approval measure Gemini's free-form recall, violations, actual input tokens and latency across windows.
 - [ ] Deploy updated Twiggy and verify saved conversations against Neon through Render.
 - [x] 4.6 Responsive desktop and mobile ordering, signup, login, preferences, menu, tool trace, cart and orders.
 - [x] Stream tool activity and push order updates into chat. G1 remains partial because reply text arrives after validation.
