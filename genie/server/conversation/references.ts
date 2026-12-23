@@ -95,7 +95,7 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
   function add(ref: string, quantity: number): Resolution {
     if (!Number.isSafeInteger(quantity) || quantity < 1) return ask('How many servings should I add?');
     const choice = selectDish(ref, recommendations, earlier);
-    if (!choice) return ask('Which dish and restaurant do you mean? You can also tap Add on the dish.', { type: 'choice', quantity });
+    if (!choice) return ask('I could not identify a single match in the displayed options. Which dish and restaurant do you mean?', { type: 'choice', quantity });
     if (cart.items.length && choice.restaurant_id !== cart.restaurant_id) {
       const source = lists.flat().find(d => d.restaurant_id === cart.restaurant_id)?.restaurant;
       const contents = cart.items.map(i => i.quantity + ' x ' + i.name).join(', ');
@@ -116,7 +116,7 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
       return ask('What final quantity would you like?');
     }
     const item = pick(cart.items, ref, lastDishId);
-    if (!item) return ask('Which item in your cart should I change?', target);
+    if (!item) return ask('Your cart contains ' + cart.items.map(i => i.name).join(', ') + '. Which item should I change?', target);
     if (action === 'increase') return edit(item.dish_id, item.quantity + quantity);
     if (action === 'decrease') return edit(item.dish_id, item.quantity - quantity);
     return edit(item.dish_id, action === 'remove' ? 0 : quantity);
@@ -162,7 +162,7 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
   if (addition) {
     const amount = addition[1].match(/^(\w+) (.+)$/);
     if (amount && count(amount[1]) >= 0 && !/^(item|option)$/i.test(amount[2])) return add(amount[2], count(amount[1]));
-    return add(addition[1], pending?.type === 'choice' && /^(?:the )?(?:option|item|number) /.test(addition[1]) ? pending.quantity : 1);
+    return add(addition[1], pending?.type === 'choice' && /^(?:the )?(?:option|item|number|\d+(?:st|nd|rd|th)|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) /.test(addition[1]) ? pending.quantity : 1);
   }
   if ((pending?.type === 'choice' || pending?.type === 'switch') &&
       (/^(?:the )?(?:(?:item|option|number)\s*)?#?\d+(?:st|nd|rd|th)?(?:\s|$)/.test(text) ||

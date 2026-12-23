@@ -47,10 +47,10 @@ function chat(headers, body = { message: 'Check my cart' }) {
   });
 }
 
-async function user(diet) {
+async function user(diet, city = 'Bengaluru') {
   const response = await fetch(backend + '/api/eval/token', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ diet, city: 'Bengaluru', budget: 500 }),
+    body: JSON.stringify({ diet, city, budget: 500 }),
   });
   assert.equal(response.status, 200);
   const { token } = await response.json();

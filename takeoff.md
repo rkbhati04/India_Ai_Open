@@ -207,3 +207,11 @@ Why: The dashboard showed 17 requests against a 15 RPM limit. One case can trigg
 ## D-050 | 2026-12-23 17:25 IST | Owner | Accepted
 Decision: Use customer-friendly wording for cart updates, checkout and order tracking. Explain delivery time and how to review the cart.
 Why: The earlier biryani reply used unexplained ETA shorthand and gave no next step.
+
+## D-051 | 2026-12-23 21:45 IST | Owner | Accepted
+Decision: Explain uncertainty before asking one question. Resolve quantities, spice and numbered options before checkout. Correct dish spelling conservatively.
+Why: Repeated search, lost quantity and the wrong dish were visible in the owner walkthrough.
+
+## D-052 | 2026-12-23 21:50 IST | Owner | Accepted
+Decision: Detect same-restaurant orders, ask before a duplicate, allow additions only before acceptance and preserve the two-step cancellation window.
+Why: The user wants an explicit choice and an unchanged original order after acceptance.

@@ -71,7 +71,8 @@ type Reply = Directory & {
   conversation_id: string;
   checkout?: {
     stage: string;
-    preview?: Cart & { address: string; expires_at: string; requires: string[]; warnings: string[] };
+    canUpdate?: boolean;
+    preview?: Cart & { related?: { decision?: string }; address: string; expires_at: string; requires: string[]; warnings: string[] };
   };
 };
 type Panel = 'login' | 'signup' | 'preferences' | 'menu' | 'orders' | 'history' | 'cart' | 'profile';
@@ -349,6 +350,7 @@ export default function Home() {
   const count = cart.items.reduce((n, i) => n + i.quantity, 0);
   const waiting = review?.stage === 'confirm' || review?.stage === 'extra';
   const checkoutPreview = review?.preview;
+  const updating = checkoutPreview?.related?.decision === 'update';
   const login = panel === 'login';
   const accountName = user?.email?.split('@')[0] ?? 'Guest';
   const recent = (
@@ -624,7 +626,7 @@ export default function Home() {
                         <p>
                           {turn.assistant.includes('Which replacement')
                             ? 'Which replacement would you like?'
-                            : turn.assistant.includes('Which option') ? 'Which option would you like to add?' : 'Here are your matches.'}
+                            : turn.assistant.split('\n')[0].includes('?') ? turn.assistant.split('\n')[0] : 'Here are your matches.'}
                         </p>
                         <div className="results">
                           {turn.dishes.map((d, j) => (
@@ -665,7 +667,7 @@ export default function Home() {
                       </>
                     ) : i === turns.length - 1 && checkoutPreview ? (
                       <div className="review">
-                        <h3>{review?.stage === 'extra' ? 'Additional approval' : 'Review your order'}</h3>
+                        <h3>{review?.stage === 'extra' ? 'Additional approval' : updating ? 'Review updated order with original items' : checkoutPreview.related ? 'Review separate order' : 'Review your order'}</h3>
                         {checkoutPreview.items.map((item) => (
                           <div className="row" key={item.dish_id}>
                             <span>
@@ -694,8 +696,8 @@ export default function Home() {
                         </small>
                         <b>
                           {review?.stage === 'extra'
-                            ? 'Approve these warnings and place your order?'
-                            : 'Ready to place this order?'}
+                            ? updating ? 'Approve these warnings and update your order?' : 'Approve these warnings and place your order?'
+                            : updating ? 'Ready to update this order?' : 'Ready to place this order?'}
                         </b>
                       </div>
                     ) : (
@@ -711,14 +713,21 @@ export default function Home() {
                     <button disabled={busy} onClick={() => send('Keep my cart')}>Keep my cart</button>
                   </div>
                 )}
+                {review?.stage === 'choice' && !pending && (
+                  <div className="actions">
+                    {review.canUpdate && <button disabled={busy} onClick={() => send('Update existing order')}>Update existing order</button>}
+                    <button disabled={busy} onClick={() => send('Separate order')}>Separate order</button>
+                    <button disabled={busy} onClick={() => send('Cancel')}>Keep cart</button>
+                  </div>
+                )}
                 {waiting && !pending && (
                   <div className="actions">
                     <button className="primary" disabled={busy} onClick={() => send('yes')}>
                       {review?.stage === 'extra'
-                        ? 'Approve warnings & place order'
+                        ? updating ? 'Approve warnings & update order' : 'Approve warnings & place order'
                         : review?.preview?.requires.length
                           ? 'Continue to warnings'
-                          : 'Yes, place order'}
+                          : updating ? 'Yes, update order' : 'Yes, place order'}
                     </button>
                     <button disabled={busy} onClick={() => send('cancel')}>
                       Cancel

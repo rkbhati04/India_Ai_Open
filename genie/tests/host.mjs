@@ -68,7 +68,11 @@ test('filtered search and safe menu reads leave preferences untouched', async ()
     const result = await r.json();
     assert.equal(result.trace[0].input.temporary_filters, true);
     assert.doesNotMatch(result.reply, /"description"/);
-    if (name === 'get_menu') assert.equal(result.trace[0].input.safe_only, true);
+    if (name === 'get_menu') {
+      assert.equal(result.trace[0].input.safe_only, true);
+      const response = prompts.at(-1).contents.at(-1).parts.find(p => p.functionResponse).functionResponse;
+      assert.doesNotMatch(JSON.stringify(response), /description|Dosa Junction 7/i);
+    }
     else assert.match(result.reply, /Jeera Rice/);
   }
   assert.deepEqual(await cart(), before);
@@ -115,7 +119,7 @@ test('vague requests ask one question before any model lookup or cart change', a
   const before = prompts.length;
   for (const message of ['Order me something good', 'Something nice', 'Suggest anything for lunch']) {
     const data = await (await chat(await user('veg'), { message })).json();
-    assert.equal(data.reply, 'Which cuisine would you like?');
+    assert.match(data.reply, /what kind of food.*Which cuisine would you like\?$/);
     assert.deepEqual(data.recommendations, []);
     assert.deepEqual(data.trace, []);
   }
@@ -361,4 +365,28 @@ test('a request for Sweet Corner item 23 never silently replaces Desi Cafe item 
   assert.equal(after.restaurant_id, 'R085');
   assert.deepEqual(after.items.map(i => i.dish_id), [idli.dish_id]);
   assert.equal(after.total, idli.price);
+});
+
+test('Hyderabad paneer refinement, spelling, quantity and numbered checkout use the displayed list', async () => {
+  const h = await user('veg', 'Hyderabad');
+  const before = prompts.length;
+  const spicy = await turn(h, null, 'order spicy paneer');
+  assert.equal(spicy.trace[0].input.query, 'paneer');
+  assert.equal(spicy.trace[0].input.min_spice, 3);
+  assert.ok(spicy.recommendations.every(d => d.spice_level >= 3));
+  const broad = await turn(h, spicy, 'order paneer');
+  assert.ok(broad.recommendations.length >= 5);
+  const just = await turn(h, broad, 'i want just paneer');
+  assert.match(just.reply, /just paneer.*preparation/);
+  assert.equal(just.reply.split('?').length, 2);
+  const exact = await turn(h, just, 'order panneer tikka salad two');
+  assert.equal(exact.servingCount, 2);
+  assert.equal(exact.trace[0].input.query, 'paneer tikka salad');
+  assert.ok(exact.recommendations.length >= 5);
+  const preview = await turn(h, exact, 'place order for 5th item');
+  assert.equal(preview.checkout.stage, 'confirm');
+  assert.equal(preview.checkout.preview.items[0].dish_id, exact.recommendations[4].dish_id);
+  assert.equal(preview.checkout.preview.items[0].quantity, 2);
+  assert.ok(!preview.trace.some(t => t.tool === 'place_order'));
+  assert.equal(prompts.length, before);
 });

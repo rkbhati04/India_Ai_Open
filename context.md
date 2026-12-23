@@ -1,11 +1,13 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 17:25 IST by Codex
+**Last updated:** 2026-12-23 21:50 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- 5.3-4 local. Genie checks active same-restaurant orders at checkout. PLACED-only additions require separate decision, new preview and approval. Verified isolated PGlite order identity, closed/accepted/cancelled races, injected description exclusion, 67 backend tests, 47 Genie tests plus one PostgreSQL replay, four Chrome tests and smoke.
+- 5.1-2 local build and 45 Genie tests passed, including the Hyderabad paneer replay, spelling correction, spice filter, servings and ordinal checkout preview. No live provider calls.
 - Cart replies now give serving prices, plain delivery estimates and review instructions. Verified the Hyderabad two-serving INR 572 / 32 minute example on 3103. Both builds, 59 backend tests, 44 Genie tests and smoke passed. Browser suite not rerun for copy changes.
 - Phase 5. Isolated PostgreSQL + Next + MCP. Cases 8 and 22 lost quantity in pilot, now fixed. Offline 36/40, 4 unexercised. npm run eval:live stopped on Gemini HTTP 429 in case 6. Owner confirmed 15 RPM. Added 5-second spacing in genie/evals/provider.mjs instrument(), verified with a fake clock. No new live run.
 - Cross-menu fix on 067d204. Use http://localhost:3103 with existing in-memory backend 127.0.0.1:3100. Older 3101 and 3102 previews are stale. No deployment.
@@ -24,7 +26,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-After fresh free-tier availability and owner approval, run npm --prefix genie run eval:live and refresh README. Original run stopped on HTTP 429. Case 4 now asks one question, verified offline only. Then verify deployment.
+Implement isolated preference recall, then rerun integrated evals and document. No deployment or shared DB migration.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. Live eval incomplete.
