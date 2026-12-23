@@ -5,6 +5,10 @@ import { cartSchema } from '../twiggy';
 import { HistoryError, type history } from './state';
 
 const previewSchema = z.object({
+  related: z.object({
+    restaurant: z.string(), status: z.string(), count: z.number(), total: z.number(),
+    duplicate: z.boolean(), canUpdate: z.boolean(), decision: z.enum(['separate','update']).optional(),
+  }).optional(),
   confirmation_id: z.string().min(1), expires_at: z.string(),
   items: cartSchema.shape.items.nonempty(), total: z.number(), eta_mins: z.number(),
   address: z.string(), warnings: z.array(z.string()),
@@ -24,11 +28,30 @@ type Trace = { tool: 'preview_order' | 'place_order' | 'track_order'; input: Rec
 
 function review(p: Preview, stage: 'confirm' | 'extra') {
   const { confirmation_id: _private, ...preview } = p;
+  const related = p.related;
+  if (related && !related.decision) {
+    const status = related.status === 'PLACED' ? 'is waiting for acceptance' :
+      related.status === 'ACCEPTED' ? 'has been accepted' :
+      related.status === 'PREPARING' ? 'is being prepared' : 'is out for delivery';
+    const existing = related.count > 1
+      ? 'You have ' + related.count + ' active orders from ' + related.restaurant + '.'
+      : 'Your \u20b9' + related.total + ' order from ' + related.restaurant + ' ' + status + '.';
+    const overlap = related.duplicate ? ' The same dish is already on order.' : '';
+    const question = related.canUpdate
+      ? 'Add your cart to the existing order or start a separate order?'
+      : 'Your existing order will stay unchanged. Would you like a separate order?';
+    const reply = existing + overlap + '\n' + question +
+      (related.canUpdate ? ' Say "update existing order" or "separate order".' : ' Say "separate order" to review it.') +
+      ' Say "cancel" to keep your cart.';
+    return { reply, summary: reply, checkout: { stage: 'choice', canUpdate: related.canUpdate } };
+  }
+  const updating = related?.decision === 'update';
   const lines = p.items.map(i => i.quantity + ' \u00d7 ' + i.name + ' \u2014 \u20b9' + i.line_total);
   const question = stage === 'extra'
-    ? 'Do you explicitly approve the warnings above and place this \u20b9' + p.total + ' order?'
-    : 'Do you want to place this order?';
+    ? 'Do you explicitly approve the warnings above and ' + (updating ? 'update' : 'place') + ' this \u20b9' + p.total + ' order?'
+    : updating ? 'Do you want to update this order?' : 'Do you want to place this order?';
   // Save a summary without the delivery address. The full preview is returned only to the caller.
+  if (related) lines.unshift(updating ? 'Updated order including your original items' : 'Separate new order');
   const summary = [...lines, 'Your total is \u20b9' + p.total + '. Estimated delivery in ' + p.eta_mins + ' minutes.',
     ...p.warnings, 'Valid until ' + p.expires_at + '.', question].join('\n');
   return { reply: 'Deliver to ' + p.address + '\n' + summary, summary, checkout: { stage, preview } };
@@ -67,20 +90,26 @@ export async function handleCheckout(client: Client, session: Session, message: 
   const status = /^(?:order status|did (?:it|my order) go through|track my order|what(?:'s| is) my order status)$/.test(text);
   const { binding, state, recent } = session;
   const previous = recent.at(-1)?.assistant;
-  if (start) {
-    const args = { checkout: { ...binding, version: binding.version + 1, constraints: state.constraints } };
+  const decision = message.includes('?') ? undefined :
+    /^(?:update (?:my |the )?existing order|add to (?:my |the )?existing order)$/.test(text) ? 'update' :
+    /^(?:(?:place|start) (?:a )?)?separate order$/.test(text) ? 'separate' : undefined;
+  if (start || decision) {
+    const args = { checkout: { ...binding, version: binding.version + 1, decision, constraints: state.constraints } };
     const result = await client.callTool({ name: 'preview_order', arguments: args });
     trace.push({ tool: 'preview_order', input: {}, ok: !result.isError });
     if (result.isError) {
       const first = result.content[0];
       const code = first?.type === 'text' ? JSON.parse(first.text).code : '';
+      if (code === 'ORDER_CHANGED') return notice('invalid', 'I could not safely update that order. Nothing changed. Type "checkout" to check the latest status.');
+      if (code === 'RESTAURANT_CLOSED') return notice('invalid', 'The restaurant is closed. Your order was not changed.');
       return notice('invalid', code === 'EMPTY_CART' ? 'Your cart is empty. What would you like to add?'
         : 'I could not preview this cart. Check availability, dietary restrictions, budget and delivery time before trying again.');
     }
     return review(previewSchema.parse(result.structuredContent), 'confirm');
   }
 
-  const asked = previous?.endsWith('Do you want to place this order?') ||
+  const asked = previous?.endsWith('Say "cancel" to keep your cart.') ||
+    previous?.endsWith('Do you want to update this order?') || previous?.endsWith('Do you want to place this order?') ||
     previous?.includes('Do you explicitly approve the warnings above');
   if (!asked && !status && !yes && !cancel) return;
   if (!asked && editing && !status) return; // Separate restaurant-switch prompt.
@@ -100,6 +129,9 @@ export async function handleCheckout(client: Client, session: Session, message: 
       active.version !== binding.version || previous !== review(active.preview, active.stage).summary) {
     if (editing && !yes) return;
     if (status) return notice('invalid', 'No verified receipt was found in this chat. Check your orders before retrying.');
+    if (yes && active?.stage === 'invalid' && active.preview.related?.decision === 'update') {
+      return notice('invalid', 'This update is no longer valid. No change was made. Type "checkout" to review the latest options.');
+    }
     if (yes || cancel) return expired();
     return;
   }
@@ -108,6 +140,10 @@ export async function handleCheckout(client: Client, session: Session, message: 
     await session.checkout('cancel', p.confirmation_id);
     if (editing && !cancel) return;
     return notice('cancelled', 'Checkout cancelled. Your cart is unchanged.');
+  }
+  if (p.related && !p.related.decision) {
+    await session.checkout('repeat', p.confirmation_id);
+    return review(p, active.stage);
   }
   if (!yes) {
     if (status || /^(?:maybe|how much(?: is it)?|what(?:'s| is) (?:my |the )?(?:cart )?total|repeat|show preview)$/.test(text)) {
@@ -140,7 +176,12 @@ export async function handleCheckout(client: Client, session: Session, message: 
     }
     const order = orderSchema.parse(result.structuredContent);
     entry.ok = true;
-    return receipt(order);
+    const placed = receipt(order);
+    if (p.related?.decision === 'update') {
+      placed.reply = placed.summary = 'Your existing order has been updated.\nOrder total \u20b9' + order.total +
+        '. Estimated delivery time from the original order is ' + order.eta_mins + ' minutes.\nOrder number ' + order.order_id;
+    }
+    return placed;
   } catch (error) {
     if (error instanceof HistoryError) throw error;
     // An interrupted HTTP response does not tell us whether the transaction committed.

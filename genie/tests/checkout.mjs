@@ -206,3 +206,34 @@ test('lost placement response reconciles the receipt without retrying the write'
     globalThis.fetch = localFetch;
   }
 });
+
+for (const decision of ['update existing order', 'separate order']) {
+  test('duplicate in another chat needs explicit choice, fresh review and approval: ' + decision, async () => {
+    const h = await user('veg');
+    const cart = await seed(h);
+    const initial = await turn(h, 'yes', await preview(h, cart));
+    const id = initial.checkout.order_id;
+    await seed(h);
+    const choice = await turn(h, 'checkout');
+    assert.equal(choice.checkout.stage, 'choice');
+    assert.equal(choice.checkout.canUpdate, true);
+    assert.match(choice.reply, /same dish/);
+    const again = await turn(h, 'yes', choice);
+    assert.equal(again.checkout.stage, 'choice');
+    const review = await turn(h, decision, again);
+    assert.equal(review.checkout.stage, 'confirm');
+    const updating = decision.startsWith('update');
+    assert.equal(review.checkout.preview.total, cart.total * (updating ? 2 : 1));
+    assert.equal((await api(h, 'orders/' + id)).total, cart.total);
+    let result = await turn(h, 'yes', review);
+    if (review.checkout.preview.requires.length) {
+      assert.equal(result.checkout.stage, 'extra');
+      assert.equal((await api(h, 'orders/' + id)).total, cart.total);
+      result = await turn(h, 'yes', result);
+    }
+    assert.equal(result.checkout.stage, 'placed');
+    assert.equal(result.checkout.order_id === id, updating);
+    assert.equal((await api(h, 'orders')).orders.length, updating ? 1 : 2);
+    assert.equal((await api(h, 'orders/' + id)).items[0].quantity, updating ? 2 : 1);
+  });
+}

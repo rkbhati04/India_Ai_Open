@@ -171,6 +171,7 @@ export function formatPreview(preview: ReturnType<CommerceService['previewOrder'
   if (preview.requiresHighValueConfirmation) requires.push('high_value_confirmed');
   if (preview.overBudget) requires.push('over_budget_confirmed');
   return {
+    ...(preview.related && { related: { ...preview.related, restaurant: preview.restaurant.name } }),
     confirmation_id: preview.confirmationId,
     expires_at: preview.expiresAt,
     items: formatItems(preview.items),
@@ -438,9 +439,16 @@ export function registerTwiggyTools(
       description:
         'Preview the current cart and generate a short-lived confirmation_id required by place_order.',
       inputSchema: z.strictObject({
-        checkout: CheckoutSchema.extend({ constraints: ConstraintsSchema.optional() }).optional(),
+        checkout: CheckoutSchema.extend({
+          constraints: ConstraintsSchema.optional(),
+          decision: z.enum(['separate', 'update']).optional(),
+        }).optional(),
       }),
       outputSchema: z.strictObject({
+        related: z.strictObject({
+          restaurant: z.string(), status: z.string(), count: z.number(), total: z.number(),
+          duplicate: z.boolean(), canUpdate: z.boolean(), decision: z.enum(['separate','update']).optional(),
+        }).optional(),
         confirmation_id: z.string(),
         expires_at: z.string(),
         items: z.array(CartItemOutSchema),
@@ -456,7 +464,7 @@ export function registerTwiggyTools(
       try {
         const checkout = await bindCheckout(args.checkout, 'preview');
         const preview = await runForUser(userId, (user, svc) =>
-          svc.previewOrder(user, checkout, mapConstraints(args.checkout?.constraints)),
+          svc.previewOrder(user, checkout, mapConstraints(args.checkout?.constraints), args.checkout?.decision),
         );
         return okResult(formatPreview(preview));
       } catch (err) {

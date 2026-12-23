@@ -127,6 +127,14 @@ export interface AddToCartInput {
 }
 
 export interface OrderPreview {
+  readonly related?: {
+    readonly count: number;
+    readonly status: OrderStatus;
+    readonly total: number;
+    readonly duplicate: boolean;
+    readonly canUpdate: boolean;
+    readonly decision?: 'separate' | 'update';
+  };
   readonly confirmationId: string;
   readonly expiresAt: string;
   readonly restaurant: PublicRestaurant;
@@ -202,6 +210,8 @@ interface InternalConfirmation {
   invalidatedByCartEdit?: boolean;
   checkout?: Checkout;
   checkoutFilters?: ChatConstraintsInput;
+  activeIds?: string[];
+  updateId?: string;
 }
 
 interface InternalOrder {
@@ -742,8 +752,37 @@ export class CommerceService {
     }));
   }
 
+  private activeAt(user: UserProfile, restaurantId: string) {
+    return this.listOrders(user).filter(o => o.restaurant.id === restaurantId &&
+      o.status !== 'DELIVERED' && o.status !== 'CANCELLED');
+  }
+
+  // Reconstruct an amendment from authoritative order lines and the current cart.
+  // The original order and its lifecycle stay untouched until the final commit.
+  private combined(user: UserProfile, cart: InternalCart, updateId?: string) {
+    const lines = new Map(cart.items);
+    if (!updateId) return lines;
+    const order = this.trackOrder(user, updateId);
+    if (order.status !== 'PLACED' || order.restaurant.id !== cart.restaurantId ||
+        order.deliveryAddress !== user.address ||
+        JSON.stringify(order.deliveryCoords) !== JSON.stringify(resolveCoordinates(user.city, user.lat, user.lng))) {
+      throw new CommerceError('ORDER_CHANGED', 'This order can no longer be updated.', 409);
+    }
+    for (const item of order.items) {
+      const dish = this.catalog.dishById.get(item.dish.id);
+      const quantity = (lines.get(item.dish.id) ?? 0) + item.quantity;
+      if (!dish || dish.restaurant_id !== cart.restaurantId || dish.price !== item.dish.price ||
+          !Number.isSafeInteger(quantity) || !Number.isSafeInteger(quantity * dish.price)) {
+        throw new CommerceError('ORDER_CHANGED', 'The original menu has changed.', 409);
+      }
+      lines.set(dish.id, quantity);
+    }
+    return lines;
+  }
+
   previewOrder(
     user: UserProfile, checkout?: CheckoutBinding, filters?: ChatConstraintsInput,
+    decision?: 'update' | 'separate',
   ): OrderPreview {
     const cart = this.getOrCreateCart(user.id);
     if (!cart.restaurantId || cart.items.size === 0) {
@@ -756,8 +795,26 @@ export class CommerceService {
     }
 
     const live = this.getEffectiveConstraints(user, cart);
+    const active = checkout ? this.activeAt(user, restaurant.id) : [];
+    const first = active[0];
+    const canUpdate = active.length === 1 && first?.status === 'PLACED' &&
+      first.deliveryAddress === user.address;
+    if (decision) {
+      const prior = checkout && this.latestCheckout(user.id, checkout.conversationId);
+      const choice = prior?.checkout;
+      if (!checkout || !prior || !choice || choice.stage !== 'confirm' ||
+          choice.version + 1 !== checkout.version || !choice.preview.related ||
+          choice.preview.related.decision || !first ||
+          (decision === 'update' && (!canUpdate || !choice.preview.related.canUpdate))) {
+        throw new CommerceError('ORDER_CHANGED', 'Review the current order first.', 409);
+      }
+      this.validatePreview(user, prior);
+      filters = prior.checkoutFilters;
+    }
+    const updateId = decision === 'update' ? first!.id : undefined;
+    const lines = this.combined(user, cart, updateId);
     const constraints = this.checkoutConstraints(user, live, checkout && filters);
-    const items = this.materializeItems(cart.items);
+    const items = this.materializeItems(lines);
 
     for (const item of items) {
       const safety = checkDishSafety(item.dish, this.availability(restaurant), constraints);
@@ -769,7 +826,7 @@ export class CommerceService {
     const { totalAmount, etaMinutes } = this.computeTotals(
       user,
       restaurant,
-      cart.items,
+      lines,
     );
     if (checkout && constraints.maxTotal !== undefined && totalAmount > constraints.maxTotal) {
       throw new CommerceError('OVER_BUDGET', 'Cart exceeds the chat spending limit.', 400);
@@ -814,6 +871,10 @@ export class CommerceService {
     const expiresAtMs = this.now() + this.confirmationTtlMs;
 
     const preview: OrderPreview = {
+      ...(first && { related: {
+        count: active.length, status: first.status, total: first.totalAmount, canUpdate, decision,
+        duplicate: active.some(o => o.items.some(i => cart.items.has(i.dish.id))),
+      } }),
       confirmationId,
       expiresAt: new Date(expiresAtMs).toISOString(),
       restaurant: toPublicRestaurant(restaurant),
@@ -858,6 +919,8 @@ export class CommerceService {
       used: false,
       checkout: checkout && { ...checkout, confirmationId, preview, stage: 'confirm' },
       checkoutFilters: checkout && filters,
+      activeIds: checkout && active.map(o => o.id).sort(),
+      updateId,
     });
 
     return preview;
@@ -964,7 +1027,12 @@ export class CommerceService {
 
     const restaurant = this.catalog.restaurantById.get(cart.restaurantId)!;
     const constraints = this.checkoutConstraints(user, this.getEffectiveConstraints(user, cart), conf.checkoutFilters);
-    const items = this.materializeItems(cart.items);
+    if (conf.activeIds && JSON.stringify(conf.activeIds) !==
+        JSON.stringify(this.activeAt(user, restaurant.id).map(o => o.id).sort())) {
+      throw new CommerceError('ORDER_CHANGED', 'Active orders changed. Review again.', 409);
+    }
+    const lines = this.combined(user, cart, conf.updateId);
+    const items = this.materializeItems(lines);
     for (const item of items) {
       const safety = checkDishSafety(item.dish, this.availability(restaurant), constraints);
       if (!safety.safe) {
@@ -972,7 +1040,7 @@ export class CommerceService {
       }
     }
 
-    const totals = this.computeTotals(user, restaurant, cart.items);
+    const totals = this.computeTotals(user, restaurant, lines);
     if (totals.totalAmount !== conf.totalAmount || totals.etaMinutes !== conf.etaMinutes ||
         (constraints.maxEtaMinutes !== undefined && conf.etaMinutes > constraints.maxEtaMinutes)) {
       throw new CommerceError('CART_CHANGED', 'Total or ETA changed. Run preview_order again.', 409);
@@ -1008,6 +1076,9 @@ export class CommerceService {
         throw new CommerceError('EXTRA_CONFIRMATION_REQUIRED', 'Ask for a second approval first.', 409);
       }
     }
+    if (conf.checkout?.preview.related && !conf.checkout.preview.related.decision) {
+      throw new CommerceError('ORDER_CHOICE_REQUIRED', 'Choose how to handle the active order first.', 409);
+    }
     const { cart, constraints, restaurant, items } = this.validatePreview(user, conf);
 
     if (conf.requiresHighValueConfirmation && input.highValueConfirmed !== true) {
@@ -1026,10 +1097,14 @@ export class CommerceService {
       );
     }
 
+    const original = conf.updateId ? this.orders.get(conf.updateId) : undefined;
+    const timestamp = original?.createdAt ?? new Date(this.now()).toISOString();
+    if (conf.updateId && (!original || this.snapshotOrder(original).status !== 'PLACED')) {
+      throw new CommerceError('ORDER_CHANGED', 'This order can no longer be updated.', 409);
+    }
     conf.used = true;
-    const timestamp = new Date(this.now()).toISOString();
     const order: InternalOrder = {
-      id: `ORD_${randomUUID().toUpperCase()}`,
+      id: original?.id ?? `ORD_${randomUUID().toUpperCase()}`,
       userId: user.id,
       restaurant: toPublicRestaurant(restaurant),
       items,

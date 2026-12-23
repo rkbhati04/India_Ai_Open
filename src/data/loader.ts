@@ -17,8 +17,9 @@ const DEFAULT_DATASET_DIR = resolve(process.cwd(), 'dataset', 'twiggy_genie_v1')
  * Strips `description` from a Restaurant before returning it to any API/MCP caller (D-007).
  */
 export function toPublicRestaurant(restaurant: Restaurant): PublicRestaurant {
-  const { description: _omitted, ...publicFields } = restaurant;
-  return publicFields;
+  // Allowlist public data so new text fields cannot carry instructions into tools.
+  const { id, name, city, cuisine, lat, lng, rating, open_hours, is_open, price_band } = restaurant;
+  return { id, name, city, cuisine, lat, lng, rating, open_hours, is_open, price_band };
 }
 
 export function loadCatalog(datasetDir: string = DEFAULT_DATASET_DIR): Catalog {
