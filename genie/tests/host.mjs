@@ -218,7 +218,11 @@ test('two chats share a cart and an old conversation cannot overwrite later edit
   const a = await turn(h, search, 'add the first one');
   const b = await turn(h, null, 'make it two');
   assert.notEqual(a.conversation_id, b.conversation_id);
-  assert.match(b.reply, /2 x /);
+  assert.match(b.reply, /2 servings of Jeera Rice.*at \u20b9\d+ each/);
+  assert.ok(b.reply.includes('Your total is \u20b9' + search.recommendations[0].price * 2));
+  assert.match(b.reply, /Delivery should take about \d+ minutes after you order/);
+  assert.match(b.reply, /haven.t placed this order yet.*checkout.*review/);
+  assert.doesNotMatch(b.reply, /\bETA\b/);
   const stale = await turn(h, a, 'remove it');
   assert.match(stale.reply, /cart changed/);
   assert.equal(stale.trace.length, 1);

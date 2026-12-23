@@ -1,13 +1,14 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 14:18 IST by Codex
+**Last updated:** 2026-12-23 17:25 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Cart replies now give serving prices, plain delivery estimates and review instructions. Verified the Hyderabad two-serving INR 572 / 32 minute example on 3103. Both builds, 59 backend tests, 44 Genie tests and smoke passed. Browser suite not rerun for copy changes.
 - Phase 5. Isolated PostgreSQL + Next + MCP. Cases 8 and 22 lost quantity in pilot, now fixed. Offline 36/40, 4 unexercised. npm run eval:live stopped on Gemini HTTP 429 in case 6. Owner confirmed 15 RPM. Added 5-second spacing in genie/evals/provider.mjs instrument(), verified with a fake clock. No new live run.
-- Cross-menu fix on 067d204. Use http://localhost:3102 with existing in-memory backend 127.0.0.1:3100. Old 3101 frontend is stale. No deployment.
+- Cross-menu fix on 067d204. Use http://localhost:3103 with existing in-memory backend 127.0.0.1:3100. Older 3101 and 3102 previews are stale. No deployment.
 - Verified Sweet Corner 85 item 23 after Desi Cafe 55 item 17, keep/replace buttons and typed confirmations. Tested recovery on simulated old history. Store up to five earlier lists plus current per chat.
 - INR formatting via Intl. Plain dish orders use MCP search. No samosa in catalog, so no match is expected. Browse lists nearby restaurants then opens their safe menu. New preview returned 18 eligible restaurants for Bengaluru veg.
 - Both builds, 59 backend tests, local smoke, 44 Genie tests and 4 Chrome tests passed.

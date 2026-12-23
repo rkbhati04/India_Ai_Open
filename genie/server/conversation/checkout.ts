@@ -24,12 +24,12 @@ type Trace = { tool: 'preview_order' | 'place_order' | 'track_order'; input: Rec
 
 function review(p: Preview, stage: 'confirm' | 'extra') {
   const { confirmation_id: _private, ...preview } = p;
-  const lines = p.items.map(i => i.quantity + ' x ' + i.name + ' - INR ' + i.line_total);
+  const lines = p.items.map(i => i.quantity + ' \u00d7 ' + i.name + ' \u2014 \u20b9' + i.line_total);
   const question = stage === 'extra'
-    ? 'Do you explicitly approve the warnings above and place this INR ' + p.total + ' order?'
+    ? 'Do you explicitly approve the warnings above and place this \u20b9' + p.total + ' order?'
     : 'Do you want to place this order?';
   // Save a summary without the delivery address. The full preview is returned only to the caller.
-  const summary = [...lines, 'Total INR ' + p.total + '. ETA ' + p.eta_mins + ' min.',
+  const summary = [...lines, 'Your total is \u20b9' + p.total + '. Estimated delivery in ' + p.eta_mins + ' minutes.',
     ...p.warnings, 'Valid until ' + p.expires_at + '.', question].join('\n');
   return { reply: 'Deliver to ' + p.address + '\n' + summary, summary, checkout: { stage, preview } };
 }
@@ -38,8 +38,18 @@ function notice(stage: string, reply: string) {
   return { reply, summary: reply, checkout: { stage } };
 }
 function receipt(order: z.infer<typeof orderSchema>) {
-  const reply = 'Order ' + order.order_id + ' (' + order.status + '). Total INR ' + order.total +
-    '. ETA ' + order.eta_mins + ' min.';
+  const status: Record<string, string> = {
+    PLACED: 'Your order has been placed!',
+    ACCEPTED: 'The restaurant has accepted your order.',
+    PREPARING: 'The restaurant is preparing your food.',
+    OUT_FOR_DELIVERY: 'Your order is on its way.',
+    DELIVERED: 'Your order has been delivered.',
+    CANCELLED: 'Your order was cancelled.',
+  };
+  const estimate = ['DELIVERED', 'CANCELLED'].includes(order.status) ? '' :
+    '\nEstimated delivery time when you ordered was ' + order.eta_mins + ' minutes.';
+  const reply = (status[order.status] ?? 'Your order status is ' + order.status + '.') +
+    '\nOrder total \u20b9' + order.total + '.' + estimate + '\nOrder number ' + order.order_id;
   return { reply, summary: reply, checkout: { stage: 'placed', ...order } };
 }
 
@@ -65,7 +75,7 @@ export async function handleCheckout(client: Client, session: Session, message: 
       const first = result.content[0];
       const code = first?.type === 'text' ? JSON.parse(first.text).code : '';
       return notice('invalid', code === 'EMPTY_CART' ? 'Your cart is empty. What would you like to add?'
-        : 'I could not preview this cart. Check availability, dietary restrictions, budget and ETA before trying again.');
+        : 'I could not preview this cart. Check availability, dietary restrictions, budget and delivery time before trying again.');
     }
     return review(previewSchema.parse(result.structuredContent), 'confirm');
   }

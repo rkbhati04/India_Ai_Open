@@ -590,7 +590,7 @@ export default function Home() {
                     {!!turn.trace?.length && (
                       <details>
                         <summary>
-                          {turn.trace.length} tool {turn.trace.length === 1 ? 'call' : 'calls'}
+                          What Genie did ({turn.trace.length} {turn.trace.length === 1 ? 'step' : 'steps'})
                         </summary>
                         {turn.trace.map((t, j) => (
                           <div key={j}>
@@ -682,7 +682,7 @@ export default function Home() {
                           <MapPin /> {checkoutPreview.address}
                         </p>
                         <p>
-                          <Clock3 /> {checkoutPreview.eta_mins} min delivery
+                          <Clock3 /> Estimated delivery in {checkoutPreview.eta_mins} minutes
                         </p>
                         {checkoutPreview.warnings.map((w) => (
                           <p className="warning" key={w}>

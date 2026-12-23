@@ -203,3 +203,7 @@ Why: Gemini searched on case 4. Local tests verify the correction. Case 6 hit qu
 ## D-049 | 2026-12-23 14:18 IST | Codex | Proposed
 Decision: Space Gemini calls in the live evaluator at least five seconds apart across all turns and cases. Record pacing time separately and retain the quota stop.
 Why: The dashboard showed 17 requests against a 15 RPM limit. One case can trigger multiple provider requests.
+
+## D-050 | 2026-12-23 17:25 IST | Owner | Accepted
+Decision: Use customer-friendly wording for cart updates, checkout and order tracking. Explain delivery time and how to review the cart.
+Why: The earlier biryani reply used unexplained ETA shorthand and gave no next step.
