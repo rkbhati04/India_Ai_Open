@@ -168,6 +168,9 @@ class FakePgPool implements PoolLike {
           return u ? ok([{ profile: u.profile } as unknown as R]) : ok([]);
         }
 
+        if (sql === "select data->'is_open' as available from restaurants where id = $1 for share") {
+          return ok([{ available: true } as unknown as R]);
+        }
         if (sql === 'select data from carts where user_id = $1') {
           const userId = params[0] as string;
           const c = pool.carts.get(userId);

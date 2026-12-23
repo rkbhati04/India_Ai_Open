@@ -91,6 +91,8 @@ sequenceDiagram
     M-->>H: order_id, PLACED
 ```
 
+**Restaurant availability.** A catalog loaded at startup can outlive a restaurant status change. For cart additions, new previews and final placements including updates, the database transaction rechecks the current restaurant flag with a shared row lock through commit. Missing or closed rows cause rollback. A listing may temporarily show a stale open flag until the catalog is reloaded.
+
 **Atomic placement in PostgreSQL.** `withUser` locks the user row with `FOR UPDATE`, loads the profile and commerce state, then runs the service synchronously. Placement checks ownership, expiry, single use, the cart hash, availability, dish safety, totals, ETA and required approvals. The transaction saves the used confirmation, order and cleared cart together. An error rolls back the transaction. Local in-memory mode loses state on restart.
 
 ### Preview invalidation

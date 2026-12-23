@@ -34,6 +34,18 @@ test('a confirmed change persists one order in isolated PostgreSQL', async t => 
   assert.equal(patch.status, 200);
   assert.deepEqual((await post(chats + '/preferences', { query: 'what do I like' }, token)).foods, ['paneer tikka']);
   const cart = await add();
+  const stale = await chat('checkout');
+  const setOpen = open => db.query(
+    "update restaurants set data=jsonb_set(data,'{is_open}',to_jsonb($1::boolean)) where id=$2",
+    [open, cart.restaurant_id]);
+  await setOpen(false);
+  const rejected = await chat('yes', stale);
+  assert.equal(rejected.checkout.stage, 'invalid');
+  const stillPending = await snapshot(db, id);
+  assert.equal(stillPending.orders.length, 0);
+  assert.equal(stillPending.cart.items.D0001, 1);
+  assert.equal(stillPending.confirmations[0].used, false);
+  await setOpen(true);
   const placed = await chat('yes', await chat('checkout'));
   await add();
   const prompt = await chat('checkout');
@@ -41,7 +53,23 @@ test('a confirmed change persists one order in isolated PostgreSQL', async t => 
   const preview = await chat('update existing order', prompt);
   assert.equal(preview.checkout.preview.total, 2 * cart.total);
   assert.equal((await snapshot(db, id)).orders[0].totalAmount, cart.total);
-  const result = await chat('yes', preview);
+  await setOpen(false);
+  const refusedChange = await chat('yes', preview);
+  assert.equal(refusedChange.checkout.stage, 'invalid');
+  const originalOrder = await snapshot(db, id);
+  assert.equal(originalOrder.orders[0].totalAmount, cart.total);
+  assert.equal(originalOrder.cart.items.D0001, 1);
+  const refusedPreview = await chat('checkout');
+  assert.equal(refusedPreview.checkout.stage, 'invalid');
+  const refusedAdd = await fetch(backend + '/api/cart/items', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dish_id: 'D0001', quantity: 1 }),
+  });
+  assert.equal(refusedAdd.status, 400);
+  assert.equal((await refusedAdd.json()).code, 'RESTAURANT_CLOSED');
+  await setOpen(true);
+  const fresh = await chat('update existing order', await chat('checkout'));
+  const result = await chat('yes', fresh);
   assert.equal(result.checkout.order_id, placed.checkout.order_id);
   const data = await snapshot(db, id);
   assert.equal(data.orders.length, 1);

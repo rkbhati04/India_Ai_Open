@@ -227,3 +227,7 @@ Why: Preserve reliable checkout decisions while showing progress.
 ## D-055 | 2026-12-23 22:03 IST | Owner | Accepted
 Decision: Run a new paced evaluation of 40 synthetic cases against the existing free Gemini project. Stop on quota errors and keep order data local.
 Why: Owner verified a 15 RPM quota and approved the new run.
+
+## D-056 | 2026-12-23 22:05 IST | Codex | Proposed
+Decision: Lock and check the live restaurant availability flag at the write boundary as well as validating the catalog.
+Why: Database changes during the process lifetime can make a cached open flag obsolete.

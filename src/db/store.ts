@@ -1,3 +1,4 @@
+import { CommerceError } from '../services/commerce.js';
 import type { UserProfile } from '../domain/types.js';
 import { AuthError } from '../services/auth.js';
 import type {
@@ -58,6 +59,26 @@ export async function withUser<T>(
       nextState = commerce.exportState(userId);
     } finally {
       commerce.evict(userId);
+    }
+
+    // The catalog is loaded at startup. Recheck the live restaurant flag and
+    // hold a shared row lock through commit for additions, previews and orders.
+    // A closure must never block removing items, cancellation or tracking.
+    const before = cartRes.rows[0]?.data;
+    const after = nextState.cart;
+    const added = after?.restaurantId && Object.entries(after.items)
+      .some(([id, qty]) => qty > (before?.items[id] ?? 0));
+    const existing = new Map(confRes.rows.map(r => [r.data.id, r.data]));
+    const preview = nextState.confirmations.find(c => !existing.has(c.id) ||
+      (c.used && !existing.get(c.id)?.used));
+    const restaurantId = preview?.restaurantId ?? (added ? after?.restaurantId : undefined);
+    if (restaurantId) {
+      const live = await client.query<{ available: boolean }>(
+        "select data->'is_open' as available from restaurants where id = $1 for share", [restaurantId],
+      );
+      if (live.rows[0]?.available !== true) {
+        throw new CommerceError('RESTAURANT_CLOSED', 'This restaurant is closed.', 400);
+      }
     }
 
     if (nextState.cart) {

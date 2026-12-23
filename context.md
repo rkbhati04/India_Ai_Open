@@ -1,11 +1,12 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 22:03 IST by Codex
+**Last updated:** 2026-12-23 22:05 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Closed-restaurant database race fixed. PostgreSQL rechecks the restaurant row under FOR SHARE before persisting additions, preview or confirmation. Tested closure after startup, including updates and rollback. 67 backend tests and isolated PostgreSQL replay passed.
 - Hinglish lookup, quantity edits and optional speech controls passed 52 Genie tests and 5 Chrome tests. Speech APIs mocked. Live free-tier rerun started. Prior 429 report saved as live-pilot.json.
 - Browser requests stream tool progress via NDJSON and render validated replies. SSE order updates are scoped to the session. 51 Genie tests passed including foreign-user denial and terminal cancellation. No token streaming.
 - 5.5-7. Owner-scoped preferences, delivered-order suggestions and optional local MiniLM retrieval tested with PGlite/pgvector. Offline 36/40, no observed violations, 257.48 ms average, four unavailable branches. Existing live report still partial.
@@ -29,7 +30,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Monitor the paced live runner. Update README with actual results. Do not rebuild Genie while evaluation is running.
+Finish paced live evaluation and verify updated docs. No rebuild during the live run.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. Live eval incomplete.
