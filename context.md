@@ -1,11 +1,12 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-23 22:42 IST by Codex
+**Last updated:** 2026-12-24 00:42 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Approved paced Gemini rerun at bde2466 completed 35/40, zero recorded violations, zero 502s, 28 requests, 22498 tokens, 3769.68 ms average including pacing. Case 2 regressed (114 eligible, missed available dish). 5/6/15/29 unexercised. Prior 28/40 saved as genie/evals/live-2026-12-23.json. README still shows the earlier run.
 - Local search fix committed at d4a1d17. Offline window comparison in genie/evals/history.mjs passed for 3/6/12 pairs and an 8192-byte budget. Keep six for now. All six live HTTP 502s occurred on turn one. No live comparison yet.
 - Owner redeployed through e19369f. Render health, demo login, profile, orders and conversations returned 200. Anonymous orders returned 401. Neon counts verified. Production checkout not exercised. New local Genie search change not deployed.
 - Reproduced a post-search 503 as chat 502. Single validated searches now skip the second generation, even for no matches. Both builds, 67 backend and 54 Genie tests, local smoke and offline 36/40 (0 violations) passed. An initial test fixture hit 429 and polluted prompt counts, corrected by reusing its account. Live score unchanged.
@@ -31,7 +32,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Obtain approval before rerunning the paced Gemini evaluation. Compare 9/14/21/23/27, 15 and allergen cases 19/26/33. Tomorrow check physical voice, deploy website, verify checkout and complete competition checklist and documentation.
+In the morning investigate case 2 locally, check physical voice, deploy website, verify checkout and update competition checklist and documentation. No further Gemini evaluation without fresh approval.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. In genie/server/agent.ts investigate incomplete lookups for live cases 15 and 23. Chat returned 502 without a recorded provider code. Cases 9, 14, 21 and 27 recorded provider 503. The new allergen response for 19, 26 and 33 is tested locally only.

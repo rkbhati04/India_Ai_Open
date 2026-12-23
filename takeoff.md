@@ -243,3 +243,7 @@ Why: A simulated second-request 503 reproduced the chat 502. The host already fo
 ## D-059 | 2026-12-23 22:42 IST | Codex | Proposed
 Decision: Keep the six-pair window pending live recall measurements.
 Why: Structured older references and constraints survived all four offline policies. Twelve pairs roughly doubled history bytes over six for long menus. No first-turn 502 can be explained by older history.
+
+## D-060 | 2026-12-24 00:42 IST | Owner | Accepted
+Decision: Run one paced 40-case Gemini evaluation only. Defer deployment, physical voice and submission documentation until morning.
+Why: Measure the search change against the preserved 28/40 baseline. The run completed at 35/40 with zero recorded violations.
