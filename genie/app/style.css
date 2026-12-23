@@ -1074,3 +1074,6 @@ article {
 .directory .link { display: flex; align-items: center; }
 .restaurantName { color: #923819; }
 h3.restaurantName { margin: 8px 0; }
+
+.composer button.dictate { background: transparent; color: var(--accent); flex-shrink: 0; }
+.composer button.dictate[aria-pressed=true] { background: #ffe4cc; }

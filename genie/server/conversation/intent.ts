@@ -49,3 +49,23 @@ export function diverse(matches: Choice[], limit: number) {
   }
   return [...primary, ...rest].slice(0, limit);
 }
+
+// Normalize a bounded set of Romanized Hindi commands. Never translate a
+// confirmation, cancellation, negation or an uncertain question into a write.
+export function hinglish(message: string) {
+  const text = message.toLowerCase().trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
+  if (text.includes('?') || /\b(mat|nahi|nahin|bina|allergy|allergic|avoid|cancel|confirm|haan|yes|lekin)\b/.test(text)) return;
+  const quantities: Record<string, string> = { ek: '1', do: '2', teen: '3', chaar: '4', paanch: '5' };
+  const add = text.match(/^option (\d+) (?:cart mein )?(?:add kar do|daal do)$/);
+  if (add) return 'add option ' + add[1];
+  const edit = text.match(/^(?:isko |ise |quantity )?(ek|do|teen|chaar|paanch|\d+) kar do$/);
+  if (edit) return 'make it ' + (quantities[edit[1]] ?? edit[1]);
+  if (/^(?:mera )?cart dikhao$/.test(text)) return 'cart total';
+  if (/^(?:mera )?order (?:ka )?status (?:batao|dikhao)$/.test(text)) return 'order status';
+  if (/^(?:order )?review dikhao$/.test(text)) return 'checkout';
+  const request = text.match(/^(?:mujhe |mere liye )?(?:(ek|do|teen|chaar|paanch|\d+) )?([a-z -]{3,60}) (?:chahiye|dikhao|milega|order kar do)$/);
+  if (!request) return;
+  const food = request[2].replace(/^(?:teekha|teekhi|tikha|tikhi) /, 'spicy ');
+  if (/\b(order|cart|status|it|this|now|place|repeat|previous|checkout|option|item)\b/.test(food)) return;
+  return 'order ' + (request[1] ? (quantities[request[1]] ?? request[1]) + ' ' : '') + food;
+}
