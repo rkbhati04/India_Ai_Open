@@ -34,6 +34,7 @@ test('desktop and mobile checkout in an isolated session', async () => {
       await page.locator('.actions').waitFor();
       await shot('review');
       await click('Yes, place order');
+      await page.getByRole('status').filter({ hasText: 'Waiting for the restaurant' }).waitFor();
       await click('Track order');
       await page.locator('.order').first().waitFor();
       assert.equal(await page.locator('.order').count(), 1);
@@ -150,4 +151,31 @@ test('older menu choice asks before switching restaurants', async () => {
   } finally {
     await browser.close();
   }
+});
+
+test('dictation creates a draft and read-aloud uses the visible chat reply', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      window.SpeechRecognition = class {
+        start() {
+          this.onresult({ results: [[{ transcript: 'mujhe dosa chahiye' }]] });
+          this.onend();
+        }
+        abort() {}
+      };
+      Object.defineProperty(window,'speechSynthesis',{value:{
+        cancel() {}, speak(value) { window.spoken = value.text; value.onend(); },
+      }});
+    });
+    page.once('dialog', dialog => dialog.accept());
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Dictate message' }).click();
+    assert.equal(await page.getByLabel('Message Genie').inputValue(), 'mujhe dosa chahiye');
+    assert.equal(await page.locator('.bubble').count(), 0);
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByRole('button', { name: 'Read reply aloud' }).click();
+    assert.match(await page.evaluate(() => window.spoken), /Kaunsa option/);
+  } finally { await browser.close(); }
 });

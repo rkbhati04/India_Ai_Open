@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
-import { backend, chat, user } from './fixture.mjs';
+import { backend, chat, user, origin } from './fixture.mjs';
 
 // Checkout must run entirely on the local servers, even when a developer has a Gemini key.
 process.env.GEMINI_API_KEY = 'offline-only';
@@ -237,3 +237,18 @@ for (const decision of ['update existing order', 'separate order']) {
     assert.equal((await api(h, 'orders/' + id)).items[0].quantity, updating ? 2 : 1);
   });
 }
+
+test('status stream checks the owner and terminates at cancellation', async () => {
+  const h = await user('veg');
+  const other = await user('veg');
+  const placed = await turn(h, 'yes', await preview(h, await seed(h)));
+  const id = placed.checkout.order_id;
+  const url = origin + '/api/tracking?order=' + id;
+  const options = u => ({ headers: { Cookie: 'twiggy_session=' + u.Authorization.slice(7) } });
+  assert.equal((await fetch(url)).status, 401);
+  assert.equal((await fetch(url, options(other))).status, 404);
+  await api(h, 'orders/' + id + '/cancel', {});
+  const response = await fetch(url, options(h));
+  assert.match(response.headers.get('content-type'), /event-stream/);
+  assert.equal((await response.text()).trim(), 'data: {"status":"CANCELLED"}');
+});

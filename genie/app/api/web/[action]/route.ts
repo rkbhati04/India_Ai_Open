@@ -45,7 +45,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
       return await chat(
         new Request(req.url, {
           method: 'POST',
-          headers: opts,
+          headers: { ...opts, Accept: req.headers.get('accept') ?? 'application/json' },
           body: JSON.stringify(body),
           signal: req.signal,
         }),

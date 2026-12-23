@@ -37,12 +37,17 @@ export async function withTwiggy<T>(
   token: string,
   signal: AbortSignal,
   run: (client: Client) => Promise<T>,
+  progress?: (tool: string) => void,
 ) {
   // A transport holds the bearer header. Never reuse it across requests.
   const client = new Client({ name: 'genie', version: '0.1.0' });
   const transport = new StreamableHTTPClientTransport(mcpEndpoint(), {
     requestInit: { headers: { Authorization: 'Bearer ' + token } },
     fetch: async (url, init) => {
+      if (progress && typeof init?.body === 'string') {
+        const payload = JSON.parse(init.body);
+        if (payload.method === 'tools/call') progress(payload.params.name);
+      }
       const signals = [signal, AbortSignal.timeout(60000)];
       if (init?.signal) signals.push(init.signal);
       const response = await fetch(url, {

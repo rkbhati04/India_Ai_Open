@@ -28,6 +28,8 @@ import {
   Flame,
   Timer,
 } from 'lucide-react';
+import { Dictate, ReadReply } from './Voice';
+import { LiveOrder } from './LiveOrder';
 import { Bowl, Bag } from './art';
 
 type Profile = {
@@ -59,7 +61,7 @@ type Restaurant = {
   eta_mins: number;
 };
 type Directory = { restaurants?: Restaurant[]; sort?: 'distance' | 'eta' };
-type Turn = Directory & { servingCount?: number; user: string; assistant: string; trace?: { tool: string; ok: boolean }[]; dishes?: Dish[] };
+type Turn = Directory & { orderId?: string; servingCount?: number; user: string; assistant: string; trace?: { tool: string; ok: boolean }[]; dishes?: Dish[] };
 type Reply = Directory & {
   switchPending?: boolean;
   servingCount?: number;
@@ -71,6 +73,7 @@ type Reply = Directory & {
   conversation_id: string;
   checkout?: {
     stage: string;
+    order_id?: string;
     canUpdate?: boolean;
     preview?: Cart & { related?: { decision?: string }; address: string; expires_at: string; requires: string[]; warnings: string[] };
   };
@@ -126,12 +129,29 @@ class ApiError extends Error {
     super(message);
   }
 }
-async function api<T>(name: string, data: object = {}): Promise<T> {
+async function api<T>(name: string, data: object = {}, progress?: (step: string) => void): Promise<T> {
   const res = await fetch('/api/web/' + name, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Twiggy': 'web' },
+    headers: { 'Content-Type': 'application/json', 'X-Twiggy': 'web', ...(progress && { Accept: 'application/x-ndjson' }) },
     body: JSON.stringify(data),
   });
+  if (progress && res.body && res.headers.get('content-type')?.includes('ndjson')) {
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = '';
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      const lines = (buffer + chunk.value).split('\n');
+      buffer = lines.pop()!;
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.tool) progress(event.tool);
+        else if (event.status === 200) return event.result;
+        else throw new ApiError(event.result.error, event.status);
+      }
+    }
+    throw new Error('Connection interrupted. Check My orders before retrying.');
+  }
   const result = await res.json();
   if (!res.ok) throw new ApiError(result.error || 'Please try again.', res.status);
   return result;
@@ -169,6 +189,7 @@ export default function Home() {
   const profile = user ?? defaults;
   const [cart, setCart] = useState<Cart>({ items: [], total: 0, eta_mins: null });
   const [chats, setChats] = useState<Summary[]>([]);
+  const [step, setStep] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
   const [active, setActive] = useState<Summary>();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -282,6 +303,7 @@ export default function Home() {
   function send(text: string, label?: string) {
     if (busy || !text.trim()) return;
     open();
+    setStep('');
     setPending(label ?? text);
     setMessage('');
     void run(async () => {
@@ -290,7 +312,7 @@ export default function Home() {
         message: text,
         conversation_id: active?.id,
         version: active?.version,
-      });
+      }, setStep);
       setReview(data.checkout);
       setSwitchPending(!!data.switchPending);
       setActive({ id: data.conversation_id, version: data.version, title: active?.title ?? text });
@@ -301,6 +323,7 @@ export default function Home() {
           restaurants: data.restaurants,
           sort: data.sort,
           assistant: data.reply,
+          orderId: data.checkout?.order_id,
           trace: data.trace,
           servingCount: data.servingCount,
           dishes: data.showsDishes ? data.recommendations : undefined,
@@ -588,6 +611,7 @@ export default function Home() {
                     <div className="speaker">
                       <Sparkles />
                       Genie
+                      {i === turns.length - 1 && !pending && <ReadReply text={turn.assistant} />}
                     </div>
                     {!!turn.trace?.length && (
                       <details>
@@ -703,6 +727,9 @@ export default function Home() {
                     ) : (
                       <p className="answer">{turn.assistant}</p>
                     )}
+                    {turn.orderId && !turns.slice(i + 1).some(later => later.orderId === turn.orderId) && (
+                      <LiveOrder key={turn.orderId} id={turn.orderId} />
+                    )}
                   </article>
                 ))}
                 {switchPending && !pending && (
@@ -744,7 +771,7 @@ export default function Home() {
                     <div className="bubble">{pending}</div>
                     <div className="speaker">
                       <Sparkles />
-                      Checking with Twiggy&hellip;
+                      {step ? 'Working on ' + step.replaceAll('_', ' ') + '...' : 'Checking with Twiggy...'}
                     </div>
                   </>
                 )}
@@ -761,7 +788,8 @@ export default function Home() {
                 send(message.trim());
               }}
             >
-              <Sparkles />
+              <Dictate key={active?.id ?? 'new'} disabled={busy} onError={setError}
+                onText={text => { setMessage(prev => (prev ? prev + ' ' + text : text).slice(0,1500)); field.current?.focus(); }} />
               <input
                 aria-label="Message Genie"
                 ref={field}
