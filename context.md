@@ -1,11 +1,13 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-24 12:03 IST by Codex
+**Last updated:** 2026-12-24 15:16 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Reviewed organizer and live UI screenshots. Local MCP with veg Bengaluru, INR 500, no allergens returned 18 restaurants, all five leading dishes from Biryani Express 31. Spicy returned 13 restaurants. Tikka and chai returned none. Original live tool arguments unknown.
+- Vercel logs showed guest 502s at 15:02/15:03 IST before chat. Render health took 19.9s then returned 200. Guest creation now waits on bounded health reads. Draft survives guest failure. Production and local Chrome verified the correction suggestion and both INR 300 searches (8 options each, max INR 286). Physical speech retest pending. Builds, 67 backend, 54 Genie, 6 browser tests and local smoke passed.
 - Deployed recognition changes to Vercel and refreshed local 3111. Chrome offers an optional Indian English speech pack. Native configuration plus simulated final alternatives passed on both sites. Build, 67 backend, 54 Genie, 6 browser tests and smoke passed. Physical pack install, voice accuracy and playback not tested.
 - Local preview and production verified both "Order dose under 200" and "order dosa under 200". Bengaluru correctly returned zero dishes, Hyderabad three affordable dosas, both guest carts empty. Genie build, 54 tests, 5 browser tests passed.
 - README, architecture and competition checklist updated. Verified relative links, report metrics and fenced blocks. Physical dictation produced a single draft, with dose for dosa. Corrected on dish lookup.
@@ -32,14 +34,14 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Genie POST /api/chat on port 3001 takes message plus conversation_id and version together for continuation. One cart per user. Try checkout, yes, second yes only for warnings requiring approval, order status.
 - Tests include forged history, stale and racing approvals, a simulated lost placement response and receipt recovery across service instances with FakePgPool.
 - Phase 4.4 Neon conversation schema and recent index verified. Render conversation route returned 401 without credentials after manual deployment.
-- GitHub public, created 21 Dec 2026 14:43:47 IST. Confirm brief unlock time. Backend fixes verified on Render following manual deployment.
+- GitHub public, created 21 Dec 2026 14:43:47 IST. After the official midnight IST unlock. Backend fixes verified on Render following manual deployment.
 - Search now exposes dishes[].eta_mins for REST and MCP. Edited previews return CART_CHANGED (409). See docs/SPECIFICATION.md section 6.
 - Neon verified 120 restaurants and 3000 dishes. One reviewer account created via live signup. Login, profile and hashed token verified in Neon. Keep DEMO_EMAIL and DEMO_PASSWORD in ignored .env only.
 - Official MCP Inspector CLI 2.20.0 listed eight tools and called view_cart. Cursor Agent called view_cart and search_restaurants on the live server. Claude Desktop was not tested.
-- Deadline: 2026-12-25 evening.
+- Internal target 25 Dec. Organizer closes 27 Dec 2026 at 23:59 IST. Links lock on submission. Keep live through 31 Jan 2027.
 
 ## Next action
-Retest a spoken dosa order and playback, then verify production inference with approval. Confirm speaker playback, original organizer brief and Dec 25 commit history. No new Gemini evaluation without approval.
+Review genie/server/agent.ts first-five selection for broad queries and read-only Hinglish questions in conversation/intent.ts. See docs/IMPLEMENTATION_PLAN.md for original brief audit. Verify fifth commit day and physical speech. No new Gemini evaluation without approval.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.
@@ -54,7 +56,7 @@ No unfinished local function. Approval and placement use trusted commerce state.
 - `confirmation_id` does not prove the user said yes; Genie's host must gate `place_order`.
 
 ## Open questions for the owner
-Physical speaker result and original organizer brief.
+Physical speaker result.
 
 ## Commands
 - Optional live API check (consumes quota): npm.cmd --prefix genie run check:gemini

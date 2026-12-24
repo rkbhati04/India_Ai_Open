@@ -71,7 +71,9 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] Configure the production model credential with authorization and redeploy.
 - [ ] Verify a model-backed request on Vercel.
 
-## Schedule (submit by 25 December)
+## Schedule (internal target 25 December)
+
+The organizer screenshots show a submission deadline of **27 December 2026, 11:59 PM IST**. Links lock at submission. Keep the public app and its dependencies available through **31 January 2027**. The page still specifies five days of commits despite the longer date range.
 
 | Date | Goal | Commit and push |
 |---|---|---|
@@ -83,13 +85,25 @@ Rule for every phase: a guardrail is done only when its test passes.
 
 ## Before submitting (organizer's checklist)
 - [x] Public GitHub repository verified. Local commits on 21, 22, 23 and 24 December.
-- [ ] Verify the original unlock time and complete the fifth day of commit history on 25 December.
+- [x] Repository created 21 December at 14:43 IST, after the stated midnight unlock.
+- [ ] Verify a fifth day of substantive commits on the public repository.
 - [x] Targeted scan of local Git history found no known credential values, tracked private env files or common key patterns on 24 December. Repeat before submission.
 - [x] Public link and guest ordering tested in an isolated Chrome browser context after Render recovered.
 - [x] `README.md`: setup, `.env.example`, guest and reviewer access, feature status, AI usage log.
 - [x] `ARCHITECTURE.md`: diagram, data model, trade-offs.
 - [x] Verified /api/eval/token, /mcp and eight tool names against the repository specification.
-- [ ] Cross-check the original organizer brief and submission form.
+- [x] Cross-checked the organizer's requirements and submission screenshots on 24 December.
+- [ ] Check both locked links before submission. Prepare three lines within 600 characters covering functionality, implementation and next improvement.
+- [ ] Recheck public availability through 31 January, including backend wake-up and model quota.
+
+### Scoring and open risks
+
+The project contributes 50% and the 20-minute AI walkthrough contributes 50%. Core points are auth 10, commerce 15, MCP 20, agent 20, guardrails 15, evals 10 and engineering 10. Live bonus work can earn up to 30 additional points within the 100-point project cap. Only working live requirements count. The organizer runs 15 hidden ordering tasks through MCP.
+
+- Agent quality: broad discovery currently takes the first five flattened dishes. In the Bengaluru vegetarian fixture, all five came from Biryani Express 31 despite 18 matching restaurants. Check diversity while preserving named venue queries and displayed ordinals.
+- Hinglish: question marks bypass command normalization. Test read-only questions separately from cart edits and confirmations. The local Bengaluru spicy search found 13 restaurants. Chai and tikka returned none under the same profile.
+- G1 remains partial. Tool activity streams and reply text arrives after validation. G2 and G3 cover past-order preferences and live tracking. Voice and Hinglish need live walkthrough checks. Group links and time/weather suggestions are optional.
+- A real MCP client is sufficient. Inspector and Cursor were already tested. Claude Desktop is optional.
 
 Also check:
 - [x] Clean public source archive at 4f751b1 built with npm ci. Official dataset seeded twice on a disposable PostgreSQL 18 database (120 restaurants and 3,000 dishes).
