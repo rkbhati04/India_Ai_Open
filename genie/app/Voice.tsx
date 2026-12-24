@@ -3,6 +3,8 @@ import { Mic, Square, Volume2 } from 'lucide-react';
 
 type Recognition = {
   lang: string;
+  continuous: boolean;
+  interimResults: boolean;
   start(): void;
   abort(): void;
   onend(): void;
@@ -15,7 +17,7 @@ type SpeechWindow = Window & {
 };
 
 export function Dictate({ disabled, onText, onError }: {
-  disabled: boolean; onText(text: string): void; onError(message: string): void;
+  disabled: boolean; onText(text: string, previous: string): void; onError(message: string): void;
 }) {
   const active = useRef<Recognition | null>(null);
   const [listening, setListening] = useState(false);
@@ -39,8 +41,17 @@ export function Dictate({ disabled, onText, onError }: {
     const recognition = new Speech();
     active.current = recognition;
     recognition.lang = 'en-IN';
+    recognition.continuous = false;
+    recognition.interimResults = true;
+    let previous = '';
     recognition.onresult = event => {
-      if (active.current === recognition) onText(event.results[0][0].transcript.slice(0, 1500));
+      if (active.current !== recognition) return;
+      // Each event contains the session's current results, including revisions.
+      const text = Array.from(event.results, result => result[0]?.transcript.trim())
+        .filter(Boolean).join(' ').slice(0, 1500);
+      if (text === previous) return;
+      onText(text, previous);
+      previous = text;
     };
     recognition.onend = () => {
       if (active.current !== recognition) return;

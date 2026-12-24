@@ -158,9 +158,16 @@ test('dictation creates a draft and read-aloud uses the visible chat reply', asy
   try {
     const page = await browser.newPage();
     await page.addInitScript(() => {
+      let attempt = 0;
       window.SpeechRecognition = class {
         start() {
-          this.onresult({ results: [[{ transcript: 'mujhe dosa chahiye' }]] });
+          if (attempt++ === 0) {
+            for (const transcript of ['Or', 'Order', 'Order Do', 'Order Dosa', 'Order Dosa']) {
+              this.onresult({ results: [[{ transcript }]] });
+            }
+          } else {
+            this.onresult({ results: [[{ transcript: 'mujhe' }], [{ transcript: ' dosa chahiye' }]] });
+          }
           this.onend();
         }
         abort() {}
@@ -171,6 +178,11 @@ test('dictation creates a draft and read-aloud uses the visible chat reply', asy
     });
     page.once('dialog', dialog => dialog.accept());
     await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.getByLabel('Message Genie').fill('Please');
+    await page.getByRole('button', { name: 'Dictate message' }).click();
+    assert.equal(await page.getByLabel('Message Genie').inputValue(), 'Please Order Dosa');
+    assert.equal(await page.locator('.bubble').count(), 0);
+    await page.getByLabel('Message Genie').fill('');
     await page.getByRole('button', { name: 'Dictate message' }).click();
     assert.equal(await page.getByLabel('Message Genie').inputValue(), 'mujhe dosa chahiye');
     assert.equal(await page.locator('.bubble').count(), 0);

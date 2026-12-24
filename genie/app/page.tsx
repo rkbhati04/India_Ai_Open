@@ -789,7 +789,12 @@ export default function Home() {
               }}
             >
               <Dictate key={active?.id ?? 'new'} disabled={busy} onError={setError}
-                onText={text => { setMessage(prev => (prev ? prev + ' ' + text : text).slice(0,1500)); field.current?.focus(); }} />
+                onText={(text, previous) => {
+                  // This callback captures the draft at microphone start. Manual edits win.
+                  const draft = (speech: string) => [message, speech].filter(Boolean).join(' ').slice(0, 1500);
+                  setMessage(current => current === draft(previous) ? draft(text) : current);
+                  field.current?.focus();
+                }} />
               <input
                 aria-label="Message Genie"
                 ref={field}

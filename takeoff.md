@@ -255,3 +255,7 @@ Why: Case 2 missed available dishes. Its exact Gemini arguments were not recorde
 ## D-062 | 2026-12-24 11:42 IST | Codex | Proposed
 Decision: Host Genie on Vercel Hobby from a clean copy of its application and build files. Keep Render as the backend and Neon as persistent storage.
 Why: Independent deployment keeps the dataset and local secrets out of uploads. The site is reachable but Render health and guest access failed. Gemini secret configuration awaits explicit approval.
+
+## D-063 | 2026-12-24 11:46 IST | Codex | Proposed
+Decision: Treat each recognition event as the current session transcript and preserve the draft present at microphone start. Ignore late callbacks and protect manual edits.
+Why: Physical testing exposed repeated partial results in the composer. A deployed Chrome simulation now shows one corrected draft.
