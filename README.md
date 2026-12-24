@@ -2,7 +2,21 @@
 
 Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**, its web ordering agent. Both Genie and external MCP clients use the same tools and the same server-side rules.
 
-> **Status:** Commerce REST and MCP are implemented and tested locally. Genie supports saved conversations, filtered recommendations, validated cart edits and checkout locally. The responsive ordering interface is available locally. Tool progress streams while Genie works. Validated reply text arrives together. See the evaluation reports below. Built for India AI Open, Round 2, AI Engineer (Build).
+**India AI Open, Round 2 · AI Engineer (Build)**
+
+[Open Genie](https://twiggy-genie-ochre-mu.vercel.app) · [Twiggy health](https://india-ai-open.onrender.com/health) · [Evaluation results](#eval-results)
+
+## Reviewer quick start
+
+1. Open Genie in a private browser window. Choose **Dosa** to start a fresh guest session. No credentials are needed. For a returning user, sign up and sign back in with your own test account. The dedicated reviewer account's credentials are kept private.
+2. Select **Add** on a dish and open the bag on mobile. Choose **Review order**. Verify the items, total, delivery time and address before choosing **Yes, place order**. All orders are simulated.
+3. Choose **Track order**, then reopen the chat from the history panel. A guest session ends at sign-out. For a new test, use a fresh private session.
+
+On 24 December a fresh Chrome session completed this flow on Vercel through Render and Neon. Render initially returned 429 and 502 before recovering. If the service is waking up, wait for the health endpoint to return JSON and retry browsing. After an interrupted placement check **My orders** before confirming again.
+
+**Deployment scope.** Menu browsing, direct dish and dietary meal requests, order review and tracking work without a model key. General Gemini chat needs a server-side production key and remains unverified on Vercel. Tool progress streams during processing. The final answer appears after validation. The [live Gemini evaluation](genie/evals/live.json) used local commerce services.
+
+**Hosting.** For Twiggy, install from the root lockfile, set `DATABASE_URL` privately, seed PostgreSQL once and run `node --import tsx src/server/index.ts`. For Genie deploy the `genie/` Next.js app with its own lockfile. Set `TWIGGY_BASE_URL=https://india-ai-open.onrender.com` and configure `GEMINI_API_KEY` only as a server-side secret. Check [Genie liveness](https://twiggy-genie-ochre-mu.vercel.app/api/health) separately from Twiggy health. The current frontend is a CLI deployment. Publishing a Git commit alone does not update it.
 
 ## Components
 
@@ -66,7 +80,7 @@ For development, run Twiggy on port 3000. In a second terminal run `npm.cmd --pr
 Start the local in-memory backend from the repository root with `node --import tsx src/server/index.ts` and no DATABASE_URL. Set `TWIGGY_BASE_URL=http://127.0.0.1:3000` for local development. Use a separate terminal to start Genie. Restarting the in-memory backend clears accounts, chats and orders.
 
 1. Sign up, sign in or choose a food photo to start a guest session with a vegetarian profile in Bengaluru and an INR 500 budget. Change these defaults in Genie preferences before searching if needed. A guest session uses the evaluation token endpoint and its rate limit. Switching accounts does not migrate guest data.
-2. Try **Dosa** or **Browse menu** for local catalog results without Gemini. **See nearby restaurants** lists open restaurants with eligible dishes, sorted by distance from profile coordinates or the city centre. Select **Menu** to see only that restaurant?s eligible dishes. Older servers without distances fall back to fastest delivery. Plain requests such as `order samosa` search the catalog and report missing matches without adding or placing an order. Other free-text requests and suggestion prompts require the configured Gemini key. Review the dish, restaurant, price and ETA before adding. Photos illustrate categories and are independent of restaurant data.
+2. Try **Dosa** or **Browse menu** for local catalog results without Gemini. **See nearby restaurants** lists open restaurants with eligible dishes, sorted by distance from profile coordinates or the city centre. Select **Menu** to see only that restaurant's eligible dishes. Older servers without distances fall back to fastest delivery. Plain requests such as `order samosa` search the catalog and report missing matches without adding or placing an order. Other free-text requests and suggestion prompts require the configured Gemini key. Review the dish, restaurant, price and ETA before adding. Photos illustrate categories and are independent of restaurant data.
 3. Use the cart to change quantities, review the order and confirm separately. On narrow screens, use the header bag and the chats menu. The Orders panel polls every 12 seconds while open.
 4. To run optional visual smoke tests with Chrome installed, install Playwright locally in Genie without changing the lockfile using `npm.cmd install --no-save --package-lock=false playwright` and run `node --import tsx --test tests/browser.mjs` from `genie/` after a build. The fixture uses isolated local services and saves screenshots in the system temp directory.
 
@@ -117,6 +131,8 @@ The default tests simulate Google responses and exercise real local MCP calls. T
 
 ## Get a test token
 
+Set `BASE_URL=https://india-ai-open.onrender.com` in Bash for the public backend. Keep the returned bearer token private.
+
 ```bash
 curl -X POST "$BASE_URL/api/eval/token" \
   -H "Content-Type: application/json" \
@@ -130,13 +146,13 @@ curl -X POST "$BASE_URL/api/eval/token" \
 
 ## Connect an MCP client
 
-**MCP Inspector:** transport "Streamable HTTP", URL `$BASE_URL/mcp`, header `Authorization: Bearer <token>`.
+**MCP Inspector:** transport "Streamable HTTP", URL `https://india-ai-open.onrender.com/mcp`, header `Authorization: Bearer <token>`. Replace the placeholder with the token from the previous step. List tools and call `view_cart` with `{}`. Expect eight tools and an empty cart for a new account.
 
 **Cursor:**
 
 ```json
 { "mcpServers": { "twiggy": {
-  "url": "https://YOUR_HOST/mcp",
+  "url": "https://india-ai-open.onrender.com/mcp",
   "headers": { "Authorization": "Bearer <token>" }
 } } }
 ```
@@ -146,7 +162,7 @@ curl -X POST "$BASE_URL/api/eval/token" \
 ```json
 { "mcpServers": { "twiggy": {
   "command": "npx",
-  "args": ["-y", "mcp-remote", "https://YOUR_HOST/mcp", "--header", "Authorization:${AUTH_HEADER}"],
+  "args": ["-y", "mcp-remote", "https://india-ai-open.onrender.com/mcp", "--header", "Authorization:${AUTH_HEADER}"],
   "env": { "AUTH_HEADER": "Bearer <token>" }
 } } }
 ```
@@ -168,27 +184,31 @@ Clients that only support OAuth are not supported.
 
 Try "I want to eat some healthy dish", then "something steamed". Genie explains that the catalog lacks nutrition facts. Try "mujhe do masala dosa chahiye", "option 1 add kar do", "isko ek kar do" and "review dikhao". Check the preview before sending "yes". Only use these commands with a test account.
 
-Browser speech input is optional. Check the draft before sending it. Depending on the browser, [speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) may process audio remotely. Read-aloud and dictation were tested with mocked speech APIs. Physical audio remains unverified.
+Browser speech input is optional. Check the draft before sending it. Depending on the browser, [speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) may process audio remotely. A microphone trial exposed repeated fragments. The fix passed simulated partial-result, manual-edit and late-event checks on the deployed site. Physical retesting and speaker playback remain open.
+
+## AI usage log
+
+The [decision log](takeoff.md) records contributions and revisions. Gemini helped plan the layers and serves as Genie's runtime model. Claude helped design the approval gate and cart constraints. DeepSeek contributed REST routes and allergen aliases. Codex worked on the web agent, tests, evaluation, deployment and documentation. The host validates tool proposals and controls writes. The model cannot issue a placement directly.
 
 ## Eval results
 
-Measured on 23 December 2026 using local servers and disposable PostgreSQL. Each attempted case counts, including errors and unavailable checkout targets.
+Measured on 24 December 2026 (IST) using local servers and disposable PostgreSQL. Each attempted case counts, including errors and unavailable checkout targets.
 
 | Metric | [Simulated model](genie/evals/offline.json) | [Gemini 3.5 Flash-Lite](genie/evals/live.json) |
 |---|---:|---:|
-| Task success | 36/40 | 28/40 |
+| Task success | 36/40 (90%) | 35/40 (87.5%) |
 | Observed constraint violations | 0 | 0 |
-| Average MCP calls | 2.50 | 3.27 |
-| Average chat latency | 98.60 ms | 13824.55 ms |
+| Average MCP calls | 2.50 | 2.35 |
+| Average chat latency | 190.00 ms | 3769.68 ms |
 | Estimated cost per intent | $0, no provider traffic | $0, free tier estimate |
 
 Both runs used real auth, chat, MCP, cart, checkout and database code. Simulated proposals do not measure Gemini accuracy. Offline cases 5, 6, 15 and 29 could not exercise checkout or injection handling with the available restaurants and dishes. Separate smoke and checkout tests cover injected descriptions and high-value approval.
 
-The paced run made 92 provider requests. Latency includes an average 4230.8 ms of pacing per intent and excludes account setup and database audits. Tool calls include automatic cart reads. Cost is estimated from the configured free tier. The [earlier pilot](genie/evals/live-pilot.json) stopped on HTTP 429 at case 6 after 18 provider requests.
+The paced run made 28 provider requests using 22,498 tokens. Latency includes an average 1,413.58 ms of pacing per intent and excludes account setup and database audits. Tool calls include automatic cart reads. Cost is estimated from the configured free tier. The [earlier pilot](genie/evals/live-pilot.json) stopped on HTTP 429 at case 6 after 18 provider requests.
 
-**Live failures.** Cases 9, 14, 15, 21, 23, 27 returned HTTP 502 from chat. Provider HTTP 503 was recorded for 9, 14, 21, 27. Other 502 causes remain unconfirmed. Cases 5, 6, 29 were unexercised. Cases 19, 26, 33 failed the safe explanation check. The live run predates the explicit ingredient conflict response and latest clarification changes. The offline rerun passed those three conflict cases. No live score was adjusted for local fixes.
+**Remaining gaps.** Both modes left cases 5, 6, 15 and 29 unexercised. The live run also missed case 2 despite 114 eligible dishes. The report did not capture the model's exact filters. Simple dietary meal requests now go directly to filtered search. Case 2 completed checkout offline after that change. Its live result remains a miss.
 
-After the live run, Genie began rendering a single validated search directly, including empty results. A simulated 503 on the next generation reproduced the old failure. The regression test checks that this second request is skipped. The impact on live success remains unmeasured.
+**Comparison.** The [23 December baseline](genie/evals/live-2026-12-23.json) scored 28/40 with 92 provider requests and six chat 502s. A simulated provider 503 after search reproduced a 502. The host now renders a validated search directly. The next live run had zero 502s and passed the three previously missed allergen explanations. The two runs differ in more than one change.
 
 ### Reproduce locally
 

@@ -40,13 +40,13 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] 4.4.9 Document history, edits and verification.
 - [x] Compare 3, 6, 12 and budgeted histories locally. From genie run `node --conditions=react-server --import tsx evals/history.mjs`. See SPECIFICATION.md section on saved chat context.
 - [ ] With owner approval measure Gemini's free-form recall, violations, actual input tokens and latency across windows.
-- [ ] Deploy updated Twiggy and verify saved conversations against Neon through Render.
+- [x] Verified four saved turns and a matching order through Vercel, Render and Neon on 24 December.
 - [x] 4.6 Responsive desktop and mobile ordering, signup, login, preferences, menu, tool trace, cart and orders.
 - [x] Stream tool activity and push order updates into chat. G1 remains partial because reply text arrives after validation.
 - [x] 4.5.1-3 Bind trusted checkout state to a conversation and return a structured MCP preview.
 - [x] 4.5.4-6 Require explicit approval and a second turn for budget or high-value exceptions, then issue a receipt.
 - [x] 4.5.7-9 Test replay, race, forged history and lost responses locally. Document recovery and deployment.
-- [ ] Verify Phase 4.5 against Render and Neon after deployment.
+- [x] Production guest preview, explicit confirmation, tracking and history verified in a fresh mobile Chrome context. Race and replay tests remain local.
 - [x] Evaluate clarification and multi-turn edits across sample intents and regression tests.
 
 ## Phase 5: Agent quality and evals (M6)
@@ -60,13 +60,15 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] Runner for all 40 intents with database-based checks.
 - [x] Record one real failure, its cause and fix.
 - [x] Publish offline and live numbers in README.
-- [x] Attempted 40 live cases with pacing. 28 passed. See README for failure breakdown.
+- [x] Attempted 40 live cases with pacing. 35 passed, zero recorded violations. The earlier run passed 28. See README for the breakdown.
 
 ## Phase 6: Extras, only if Phases 1 to 5 pass
 - [x] Selected Hinglish commands tested locally.
 - [x] G2 past-order suggestions and G3 order status via SSE tested locally.
 - [x] Voice draft and read-aloud controls tested with simulated browser APIs.
-- [ ] Verify physical microphone, speech playback and production deployment.
+- [x] Production website deployed. Desktop Chrome passed simulated speech revisions, manual edits and late events.
+- [ ] Retest physical dictation and speaker playback after the repeated-fragment fix.
+- [ ] Configure the production model credential with authorization and verify a model-backed request.
 
 ## Schedule (submit by 25 December)
 
@@ -79,16 +81,19 @@ Rule for every phase: a guardrail is done only when its test passes.
 | 25 | Buffer, final checks, submit | required |
 
 ## Before submitting (organizer's checklist)
-- [ ] Repo public, with commits across the 5 days.
-- [ ] No secrets in the repo **or its history**.
-- [ ] Live link works in an incognito window.
-- [ ] `README.md`: setup, `.env.example`, test logins, feature status, AI usage log.
-- [ ] `ARCHITECTURE.md`: diagram, data model, trade-offs.
-- [ ] Required endpoints and tool names kept exactly.
+- [x] Public GitHub repository verified. Local commits on 21, 22, 23 and 24 December.
+- [ ] Verify the original unlock time and complete the fifth day of commit history on 25 December.
+- [x] Targeted scan of local Git history found no known credential values, tracked private env files or common key patterns on 24 December. Repeat before submission.
+- [x] Public link and guest ordering tested in an isolated Chrome browser context after Render recovered.
+- [x] `README.md`: setup, `.env.example`, guest and reviewer access, feature status, AI usage log.
+- [x] `ARCHITECTURE.md`: diagram, data model, trade-offs.
+- [x] Verified /api/eval/token, /mcp and eight tool names against the repository specification.
+- [ ] Cross-check the original organizer brief and submission form.
 
 Also check:
-- [ ] A fresh clone can get the dataset and seed the database by following the README.
-- [ ] README MCP client instructions work as written.
+- [x] Clean public source archive at 4f751b1 built with npm ci. Official dataset seeded twice on a disposable PostgreSQL 18 database (120 restaurants and 3,000 dishes).
+- [x] Remote SDK token, listTools and view_cart verified. Inspector and Cursor were previously verified.
+- [ ] Claude Desktop bridge instructions remain untested.
 
 ## Walkthrough answers
 1. **Why is the confirmation ID in code?** It binds approval to one user's exact cart, once, for 5 minutes. It does not prove a human agreed; Genie's host gate does that, and external clients rely on their own prompts.

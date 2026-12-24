@@ -1,18 +1,19 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-24 11:46 IST by Codex
+**Last updated:** 2026-12-24 11:49 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- README, architecture and competition checklist updated. Verified relative links, report metrics and fenced blocks. Physical dictation now showed one draft but heard dose for dosa. Browser returned desserts from Dosa Junction for a budgeted dish request.
 - Vercel Hobby https://twiggy-genie-ochre-mu.vercel.app includes dictation fix. Render configured. Automatic approval review rejected exporting the key without explicit approval. No Gemini production key configured by Codex. Staging under %TEMP%/twiggy-deploy-20261224/twiggy-genie.
 - Render recovered from 429/502. Fresh mobile Chrome guest checkout, tracking, chats and history passed via Vercel. Neon verified a 4-turn conversation with order. MCP listed eight tools and view_cart worked. Local voice preview 127.0.0.1:3111 (Twiggy 3110).
 - GitHub public confirmed. Clean 4f751b1 source archive npm ci and build passed. Official zip seeded twice on disposable PostgreSQL 18 (120/3000). Targeted git log scan found no matching credentials.
 - Broad meal requests use the diet-aware MCP search directly. Both builds, backend 67, Genie 54, Chrome 5 and local smoke passed. Browser needs PLAYWRIGHT_PATH if playwright is absent. Offline 36/40, case 2 ordered, zero violations. No new live run.
-- Approved paced Gemini rerun at bde2466 completed 35/40, zero recorded violations, zero 502s, 28 requests, 22498 tokens, 3769.68 ms average including pacing. Case 2 regressed (114 eligible, missed available dish). 5/6/15/29 unexercised. Prior 28/40 saved as genie/evals/live-2026-12-23.json. README still shows the earlier run.
-- Local search fix committed at d4a1d17. Offline window comparison in genie/evals/history.mjs passed for 3/6/12 pairs and an 8192-byte budget. Keep six for now. All six live HTTP 502s occurred on turn one. No live comparison yet.
-- Owner redeployed through e19369f. Render health, demo login, profile, orders and conversations returned 200. Anonymous orders returned 401. Neon counts verified. Production checkout not exercised.
+- Approved paced Gemini rerun at bde2466 completed 35/40, zero recorded violations, zero 502s, 28 requests, 22498 tokens, 3769.68 ms average including pacing. Case 2 regressed (114 eligible, missed available dish). 5/6/15/29 unexercised. Prior 28/40 saved as genie/evals/live-2026-12-23.json. README now includes both runs.
+- Local search fix committed at d4a1d17. Offline window comparison in genie/evals/history.mjs passed for 3/6/12 pairs and an 8192-byte budget. Keep six for now. All six baseline HTTP 502s occurred on turn one. No live comparison yet.
+- Owner redeployed through e19369f. Render health, demo login, profile, orders and conversations returned 200. Anonymous orders returned 401. Neon counts verified.
 - Reproduced a post-search 503 as chat 502. Single validated searches now skip the second generation, even for no matches. Both builds, 67 backend and 54 Genie tests, local smoke and offline 36/40 (0 violations) passed. An initial test fixture hit 429 and polluted prompt counts, corrected by reusing its account. Live score unchanged.
 - Both builds, 67 backend tests, smoke including eight injection venues, 54 Genie tests, 5 Chrome tests and MiniLM check passed. Paced Gemini 28/40, 92 requests, no quota stop. Final offline 36/40 including the three egg conflicts. Zero recorded violations in either run. Historical baseline only.
 - Closed-restaurant database race fixed. PostgreSQL rechecks the restaurant row under FOR SHARE before persisting additions, preview or confirmation. Tested closure after startup, including updates and rollback. 67 backend tests and isolated PostgreSQL replay passed.
@@ -27,7 +28,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Browser entry genie/app/page.tsx, style.css and art.tsx. Cookie session actions under genie/app/api/web/[action]/route.ts. Authenticated GET /api/orders added to Twiggy. Deploy backend before pointing web app at Render. Browser tests use Playwright + installed Chrome per README.
 - Bound checkout stages live in order_confirmations.data, never editable history. No new SQL or secrets. Genie uses deterministic host approval. No model tool for placement.
 - Genie POST /api/chat on port 3001 takes message plus conversation_id and version together for continuation. One cart per user. Try checkout, yes, second yes only for warnings requiring approval, order status.
-- Tests include forged history, stale and racing approvals, a simulated lost placement response and receipt recovery across service instances with FakePgPool. Actual Neon and Render checkout still unverified.
+- Tests include forged history, stale and racing approvals, a simulated lost placement response and receipt recovery across service instances with FakePgPool.
 - Phase 4.4 Neon conversation schema and recent index verified. Render conversation route returned 401 without credentials after manual deployment.
 - GitHub public, created 21 Dec 2026 14:43:47 IST. Confirm brief unlock time. Backend fixes verified on Render following manual deployment.
 - Search now exposes dishes[].eta_mins for REST and MCP. Edited previews return CART_CHANGED (409). See docs/SPECIFICATION.md section 6.
@@ -36,7 +37,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Confirm physical voice and production key approval. Complete reviewer documentation and recheck service availability. No Gemini evaluation without fresh approval.
+Fix the observed budgeted dosa search in genie/server/conversation/intent.ts and agent.ts. Confirm production key approval, speaker playback and original brief. No live evaluation without approval.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.

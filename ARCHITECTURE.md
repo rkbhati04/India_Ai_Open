@@ -5,15 +5,15 @@
 ```mermaid
 flowchart LR
     Ext["External MCP clients"] -->|"Streamable HTTP + bearer"| Auth
-    Web["Genie web app"] --> Host["Genie host<br/>(agent loop + approval gate)"]
+    Web["Genie web app on Vercel"] --> Host["Genie host<br/>(agent loop + approval gate)"]
     Host -->|"Streamable HTTP + bearer"| Auth
     Host -->|"Conversation REST + bearer"| History["Conversation store"]
-    subgraph MCP["MCP server /mcp"]
+    subgraph MCP["Twiggy on Render /mcp"]
         Auth["Bearer auth"] --> Tools["8 typed tools"]
     end
     Tools --> Svc["Commerce services<br/>(all guardrails)"]
     API["REST API"] --> Svc
-    Svc --> DB[("Database")]
+    Svc --> DB[("Neon PostgreSQL")]
     History --> DB
 ```
 
@@ -25,7 +25,7 @@ The browser can request chat turns, cart reads, history, account settings, order
 
 ### Genie host boundary (Phase 4.1)
 
-The Next.js application in `genie/` has an independent dependency lockfile. The diagram includes planned agent functionality. Today `GET /api/cart` creates a request-scoped MCP client with the caller's bearer token, calls only `view_cart` without arguments, validates the structured response and closes the client. It never takes a destination URL, user ID or tool name from the browser. Responses are private and uncached. Missing or rejected tokens return 401. Upstream failures return a generic 502.
+The Next.js application in `genie/` has an independent dependency lockfile. `GET /api/cart` creates a request-scoped MCP client with the caller's bearer token, calls only `view_cart` without arguments, validates the structured response and closes the client. It never takes a destination URL, user ID or tool name from the browser. Responses are private and uncached. Missing or rejected tokens return 401. Upstream failures return a generic 502.
 
 `GET /api/health` checks the Genie process only. Run the production integration tests for an end-to-end check against local Twiggy.
 
@@ -45,9 +45,17 @@ Only deterministic host code can issue `add_to_cart` for a user edit. It resolve
 
 Twiggy exposes [conversation endpoints](docs/SPECIFICATION.md#saved-conversations) alongside commerce REST. The bearer identifies the owner of every query. Neon PostgreSQL stores multiple chats per user. Local memory mode loses chats on restart. Each completed turn appends a user and assistant pair and replaces structured state in one update conditional on the owner's conversation ID and version.
 
-**Temporary context policy.** Keep the full transcript, but send Gemini only the six most recent complete exchanges plus structured memory. This limits repeated input tokens while retaining recent wording, recommendation references and constraints. Six is a starting assumption. Before the final prototype, compare longer conversations and different context sizes for reference accuracy, constraint retention, token use and latency.
+**Context trade-off.** Keep the full transcript, but send Gemini only the six most recent complete exchanges plus structured memory. This limits repeated input tokens while retaining recent wording, recommendation references and constraints. The offline comparison kept all tested structured references and restrictions at 3, 6 and 12 pairs. A longer window doubled history size over six on the long menu fixture. Actual model recall across windows remains unmeasured.
 
 Every chat shares the user's single live cart. Opening a conversation never restores a cart. Treat saved text and state as untrusted hints. Neither can authorize a write, establish approval or bypass a profile check. Cart edits and conversation appends are separate transactions. A cart edit can succeed even when the subsequent history update conflicts. On a conflict, reload both resources and review the current cart before issuing another edit. Blind retries could duplicate an addition.
+
+### Deployment and data model
+
+The browser keeps an HTTP-only session cookie. Next.js forwards an authenticated request to Twiggy, which owns the database connection. Independent deployments allow UI updates without migrating commerce data. A healthy frontend alone cannot establish backend availability. The Render health endpoint and a guest cart read exercise different parts of the path.
+
+Restaurants own dishes. Each user has a profile, expiring API tokens, one shared cart and multiple orders and conversations. A conversation holds versioned turn pairs and structured references. Approval records bind a preview to the current cart and owner. A conversation append and an order write are separate transactions. If the connection drops after confirmation, read the order history before retrying.
+
+The host renders validated single searches without another generation. This saves a network round trip but a too-narrow first query can miss valid results. For simple meal requests such as a vegetarian dinner, the host searches by restrictions directly. Nutrition data is unavailable, so the host only uses dish names to rank lighter options.
 
 ## 2. Principles
 
