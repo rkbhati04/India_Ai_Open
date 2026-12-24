@@ -2,6 +2,7 @@ import 'server-only';
 import { handleCheckout } from './conversation/checkout';
 import { HistoryError, chatBody, history, rememberRestrictions, tighten, type Choice, type Memory } from './conversation/state';
 import { dishRequest, diverse, hinglish } from './conversation/intent';
+import { craving, favorites, recommend } from './conversation/recommendations';
 import { portions, resolveAction } from './conversation/references';
 import { generateText, stepCountIs, tool } from 'ai';
 import type { Client } from '@modelcontextprotocol/client';
@@ -358,7 +359,11 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     // Meal times and diets are not dish names. Only handle complete, simple
     // requests here so a named cuisine, venue or extra filter is never lost.
     const meal = /^(?:please )?(?:(?:get me|bring me|order|suggest|recommend|find|i want|show me) )?(?:a |some )?(?:(?:light|jain|veg|vegetarian|eggetarian|nonveg) ){1,2}(?:breakfast|lunch|dinner|meal)(?: please)?$/.test(vague);
-    const request = meal ? undefined : dishRequest(healthy ? 'order ' + style : refinement, displayed);
+    const budgetOnly = state.constraints.max_total !== undefined &&
+      /^(?:(?:suggest|show|find|recommend)(?: me)? )?(?:(?:dishes|food|options|meals) )?(?:under|below|within|up to|at most) (?:rs\.? *|inr *|\u20b9 *)?[1-9]\d*(?:,\d{3})*(?: rupees)?(?: (?:dishes|food|options|meals))?(?: please)?$/.test(vague);
+    const taste = craving(vague);
+    const discovery = meal || budgetOnly || !!taste;
+    const request = discovery ? undefined : dishRequest(healthy ? 'order ' + style : refinement, displayed);
     const dish = request?.query;
     // Explain an explicit ingredient conflict before a model can silently
     // broaden a search. The commerce service still checks every dish by ID.
@@ -378,14 +383,16 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       state.clarification = { kind: 'servings', query: request.query, servings: 1, spicy: request.spicy };
       return finish('The serving count is unclear. How many servings would you like?');
     }
-    if (browse || dish || meal) {
+    if (browse || dish || discovery) {
       const query = dish || browse?.[1];
-      const args = { ...lookup({ query, min_spice: request?.spicy ? 3 : undefined }, state), open_only: true, limit: 50 };
+      const min_spice = request?.spicy || taste?.kind === 'spicy' ? 3 : undefined;
+      const cuisine = taste?.kind === 'sweet' ? 'Desserts' : undefined;
+      const args = { ...lookup({ query, min_spice, cuisine }, state), open_only: true, limit: 50 };
       const result = await client.callTool({ name: 'search_restaurants', arguments: args });
       trace.push({ tool: 'search_restaurants', input: args, ok: !result.isError });
       if (result.isError) throw new Error('Search failed');
       const groups = searchOutput.parse(result.structuredContent).restaurants;
-      if (!query && !meal) {
+      if (!query && !discovery) {
         state.recommendations = [];
         const byDistance = groups.every(r => r.distance_km !== undefined);
         const restaurants = groups.map(({ dishes, ...restaurant }) => restaurant)
@@ -400,16 +407,41 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         dish_id: d.dish_id, name: d.name, restaurant: r.name, restaurant_id: r.restaurant_id,
         price: d.price, eta_mins: d.eta_mins, spice_level: d.spice_level,
       })));
+      const past = discovery ? favorites(await session.orders().catch(() => [])) : [];
+      // Search returns only the top five dishes per venue. Recover lower-rated
+      // favorites only from matching venues, with the same live restrictions.
+      const missing = past.filter(([id, item]) => groups.some(g => g.restaurant_id === item.venue) &&
+        !matches.some(d => d.dish_id === id));
+      for (const restaurant_id of [...new Set(missing.map(([, item]) => item.venue))].slice(0, 3)) {
+        const menuArgs = { restaurant_id, min_spice, temporary_filters: true, safe_only: true,
+          constraints: state.constraints, max_price: state.constraints.max_total };
+        const menu = await client.callTool({ name: 'get_menu', arguments: menuArgs });
+        trace.push({ tool: 'get_menu', input: menuArgs, ok: !menu.isError });
+        if (menu.isError) continue;
+        const group = menuGroup(menuOutput.parse(menu.structuredContent));
+        for (const d of group.dishes) {
+          if (missing.some(([id, item]) => id === d.dish_id && item.venue === restaurant_id)) {
+            matches.push({ ...d, restaurant_id, restaurant: group.name });
+          }
+        }
+      }
       const light = meal && /\blight\b/.test(vague);
       if (light) {
         const rank = (name: string) => Number(/\b(salad|idli|soup|poha|upma|dhokla)\b/i.test(name));
         matches.sort((a, b) => rank(b.name) - rank(a.name));
       }
       const cap = state.constraints.max_total;
-      state.recommendations = diverse(matches.filter(d =>
+      const eligible = matches.filter(d =>
         (!dish || d.name.toLowerCase().includes(dish)) &&
-        (cap === undefined || d.price * (request?.quantity ?? 1) <= cap)), 8);
+        d.eta_mins <= (state.constraints.max_eta_mins ?? Infinity) &&
+        d.spice_level >= (min_spice ?? 0) &&
+        (cap === undefined || d.price * (request?.quantity ?? 1) <= cap));
+      const ranked = discovery ? recommend(eligible, past, taste?.limit ?? 8) : undefined;
+      state.recommendations = ranked?.selected ?? diverse(eligible, 8);
       if (!state.recommendations.length) {
+        if (taste?.hindi) return finish('Abhi aapki preferences se match nahi mila. Kuch aur try karein?');
+        if (taste) return finish('No open options match those preferences. Would you like to try something else?');
+        if (budgetOnly) return finish('No dishes match your preferences within \u20b9' + cap + ' at open restaurants.');
         if (meal) return finish('No open restaurants match your meal preferences right now.');
         if (request?.spicy) {
           state.clarification = { kind: 'spice', query: request.query, servings: request.quantity, spicy: false };
@@ -422,8 +454,13 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         }
         return finish('No matches for "' + query + '" at open restaurants with your preferences. Try Browse menu to see available options.');
       }
-      if (meal) return finish((light ? 'I can’t verify portion sizes or calories. Here are options matching your food preferences.\n' : '') +
-        display(state.recommendations));
+      if (ranked) {
+        const intro = ranked.familiar ? (taste?.hindi ? 'Pehle aapke pichhle orders se matches. ' :
+          'I put matches from your delivered orders first. ') : '';
+        const question = taste?.hindi ? 'Kaunsa option pasand hai?' : 'Which option would you like?';
+        return finish((light ? 'I can’t verify portion sizes or calories. ' : '') + intro + question +
+          '\n' + display(state.recommendations));
+      }
       if (request) {
         state.pending = { type: 'choice', quantity: request.quantity };
         const intro = healthy && style === 'idli' ? 'Idli is typically steamed. Please check preparation with the restaurant. ' : request.corrected ? 'I understood that as "' + dish + '". ' : '';
@@ -480,7 +517,11 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       const named = choices.filter(d => message.toLowerCase().includes(d.restaurant.toLowerCase()));
       const limit = message.match(/\b(?:show|suggest|find)(?: me)? (one|two|three|[1-9])\b/i)?.[1].toLowerCase();
       const count = ['','one','two','three'].indexOf(limit ?? '');
-      state.recommendations = (named.length ? named : choices).slice(0, count > 0 ? count : Number(limit) || 5);
+      const size = count > 0 ? count : Number(limit) || 5;
+      const broad = !named.length && trace.some(t => t.tool === 'search_restaurants' && !t.input.query);
+      state.recommendations = broad
+        ? recommend(choices, favorites(await session.orders().catch(() => [])), size).selected
+        : (named.length ? named : choices).slice(0, size);
       if (state.recommendations.length && portions(message) > 1) {
         state.pending = { type: 'choice', quantity: portions(message) };
       }

@@ -8,7 +8,12 @@ const originalFetch = globalThis.fetch;
 const prompts = [];
 let propose;
 let failAfterSearch = false;
+let healthFailures = 0;
 globalThis.fetch = async (url, init) => {
+  if (String(url) === backend + '/health' && healthFailures > 0) {
+    healthFailures--;
+    return new Response('Starting', { status: 502 });
+  }
   if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) {
     return originalFetch(url, init);
   }
@@ -296,7 +301,11 @@ test('browser sessions are HTTP-only and restricted to the same origin and owner
   }
   const profile = { diet: 'veg', city: 'Bengaluru', budget: 500 };
   assert.equal((await request('guest', profile, '', 'https://example.com')).status, 403);
+  const tokenCalls = calls.filter(path => path === '/api/eval/token').length;
+  healthFailures = 1;
   const guest = await request('guest', profile);
+  assert.equal(healthFailures, 0);
+  assert.equal(calls.filter(path => path === '/api/eval/token').length, tokenCalls + 1);
   assert.deepEqual(await guest.json(), { ok: true });
   const session = guest.headers.get('set-cookie');
   assert.match(session, /HttpOnly/i);
@@ -318,6 +327,22 @@ test('plain order requests look up dishes without Gemini or premature checkout',
   const h = await user('veg');
   const before = prompts.length;
   const samosa = await turn(h, null, 'order samosa');
+  const three = await turn(h, null, 'Suggest three spicy dishes');
+  assert.equal(three.recommendations.length, 3);
+  for (const message of ['what kind of dishes available ?', 'kuch spicy suggest kro', 'show me sweet things']) {
+    const result = await turn(h, null, message);
+    assert.equal(result.tokens, 0);
+    assert.ok(new Set(result.recommendations.map(d => d.restaurant_id)).size >= 3);
+    if (message.includes('spicy')) assert.ok(result.recommendations.every(d => d.spice_level >= 3));
+    if (message.includes('sweet')) assert.equal(result.trace[0].input.cuisine, 'Desserts');
+  }
+  for (const message of ['Suggest under 300 dishes', 'Show me dishes under ₹300']) {
+    const budget = await turn(h, null, message);
+    assert.ok(budget.recommendations.length);
+    assert.ok(budget.recommendations.every(d => d.price <= 300));
+    assert.equal(budget.tokens, 0);
+    assert.deepEqual(budget.trace.map(t => t.tool), ['search_restaurants']);
+  }
   assert.match(samosa.reply, /No matches for "samosa"/);
   assert.deepEqual(samosa.recommendations, []);
   const dosa = await turn(h, samosa, 'Order a dosa');

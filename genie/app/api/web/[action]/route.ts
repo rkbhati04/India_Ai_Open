@@ -7,6 +7,28 @@ const headers = { 'Cache-Control': 'private, no-store' };
 const json = (data: unknown, status = 200) => NextResponse.json(data, { headers, status });
 const cookie = 'twiggy_session';
 
+// A sleeping backend may return a gateway page before it accepts requests.
+// Retry only the health read, never the account or commerce operation.
+async function readyForGuest(signal: AbortSignal) {
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(65000)]);
+  for (const delay of [0, 1500, 3500, 7000, 12000, 16000, 18000]) {
+    if (deadline.aborted) return false;
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (deadline.aborted) return false;
+    try {
+      const res = await fetch(new URL('/health', mcpEndpoint()), {
+        cache: 'no-store', redirect: 'error', signal: deadline,
+      });
+      if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+        return (await res.json()).ok === true;
+      }
+      await res.body?.cancel();
+      if (res.status === 429 || res.status < 500) return false;
+    } catch { /* Stop on cancellation, otherwise allow the next health check. */ }
+  }
+  return false;
+}
+
 function session(req: NextRequest, token = '') {
   const res = json({ ok: true });
   res.cookies.set(cookie, token, {
@@ -41,6 +63,9 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     ...(!auth && token ? { Authorization: 'Bearer ' + token } : {}),
   };
   try {
+    if (action === 'guest' && !(await readyForGuest(req.signal))) {
+      return json({ error: 'The ordering service is still starting or unavailable. Try again in a minute.' }, 503);
+    }
     if (action === 'chat')
       return await chat(
         new Request(req.url, {

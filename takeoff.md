@@ -271,3 +271,11 @@ Why: Enable deployed model-backed chat. No new live evaluation authorized.
 ## D-066 | 2026-12-24 12:03 IST | Codex | Proposed
 Decision: Request five speech alternatives and use Indian English food vocabulary hints with the optional local pack. Prefer a similar dish hypothesis only when surrounding words match.
 Why: The microphone trial produced dose for dosa. Chrome reported phrases-not-supported for remote recognition. Avoid forcing a model download or sending locally recognized speech to a remote fallback.
+
+## D-067 | 2026-12-24 15:08 IST | Codex | Proposed
+Decision: Retry bounded health reads before first guest creation, preserve drafts on guest failure and handle budget-only searches directly. Offer uncertain voice budget corrections for review without sending.
+Why: Two production guest requests failed before chat. The reported speech error changed multiple words. Keep the amount intact and never retry writes.
+
+## D-068 | 2026-12-24 15:29 IST | Owner | Accepted
+Decision: Interpret broad cravings from the current request and prioritize matching dishes from that user?s past orders.
+Why: Asking for sweets or spicy food should surface eligible personalized options without requiring a dish or restaurant name.

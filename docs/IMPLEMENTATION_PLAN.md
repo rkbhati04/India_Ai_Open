@@ -100,8 +100,8 @@ The organizer screenshots show a submission deadline of **27 December 2026, 11:5
 
 The project contributes 50% and the 20-minute AI walkthrough contributes 50%. Core points are auth 10, commerce 15, MCP 20, agent 20, guardrails 15, evals 10 and engineering 10. Live bonus work can earn up to 30 additional points within the 100-point project cap. Only working live requirements count. The organizer runs 15 hidden ordering tasks through MCP.
 
-- Agent quality: broad discovery currently takes the first five flattened dishes. In the Bengaluru vegetarian fixture, all five came from Biryani Express 31 despite 18 matching restaurants. Check diversity while preserving named venue queries and displayed ordinals.
-- Hinglish: question marks bypass command normalization. Test read-only questions separately from cart edits and confirmations. The local Bengaluru spicy search found 13 restaurants. Chai and tikka returned none under the same profile.
+- Broad discovery prioritizes eligible delivered favorites and diversifies remaining suggestions. A Bengaluru guest received five restaurants for each of the sweet, spicy and general prompts locally. Ownership, delivery status and tighter budgets were tested with disposable PostgreSQL.
+- Read-only Hinglish cravings such as "kuch spicy milega kya?" can include question marks. Cart commands retain separate confirmation rules. The local Bengaluru spicy search found 13 restaurants. Chai and tikka returned none under the same profile.
 - G1 remains partial. Tool activity streams and reply text arrives after validation. G2 and G3 cover past-order preferences and live tracking. Voice and Hinglish need live walkthrough checks. Group links and time/weather suggestions are optional.
 - A real MCP client is sufficient. Inspector and Cursor were already tested. Claude Desktop is optional.
 

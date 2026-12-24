@@ -76,11 +76,29 @@ test('a confirmed change persists one order in isolated PostgreSQL', async t => 
   assert.equal(data.orders[0].items[0].quantity, 2);
   assert.equal(data.orders[0].totalAmount, 2 * cart.total);
   assert.deepEqual(data.cart?.items ?? {}, {});
+  const beforeDelivery = await chat('kuch spicy suggest kro');
+  assert.doesNotMatch(beforeDelivery.reply, /pichhle orders/);
   // Move only the disposable fixture past delivery.
   await db.query("update orders set data=jsonb_set(data,'{createdAt}',to_jsonb($1::text)) where user_id=$2",
     [new Date(Date.now() - 600000).toISOString(), id]);
   const usual = await chat('my usual');
   assert.equal(usual.recommendations[0].dish_id, 'D0001');
   assert.ok(usual.trace.every(t => t.tool === 'get_menu'));
+  const spicy = await chat('kuch spicy milega kya ??');
+  assert.equal(spicy.recommendations[0].dish_id, 'D0001');
+  assert.match(spicy.reply, /pichhle orders/);
+  assert.ok(spicy.recommendations.every(d => d.spice_level >= 3));
+  assert.ok(new Set(spicy.recommendations.map(d => d.restaurant_id)).size > 1);
+  const dessert = await chat('show me sweet things, because I want to eat sweet today.');
+  assert.equal(dessert.trace[0].input.cuisine, 'Desserts');
+  assert.ok(dessert.recommendations.length && dessert.recommendations.every(d => d.dish_id !== 'D0001'));
+  assert.doesNotMatch(dessert.reply, /delivered orders/);
+  const cheaper = await chat('suggest something spicy under 300');
+  assert.ok(cheaper.recommendations.length && cheaper.recommendations.every(d => d.price <= 300 && d.spice_level >= 3));
+  const other = await post(backend + '/api/eval/token',
+    { diet: 'veg', city: 'Bengaluru', budget: 5000, allergens: [] });
+  const independent = await post(origin + '/api/chat', { message: 'kuch spicy suggest kro' }, other.token);
+  assert.deepEqual(independent.recommendations, beforeDelivery.recommendations);
+  assert.doesNotMatch(independent.reply, /pichhle orders/);
   assert.deepEqual((await snapshot(db, id)).cart?.items ?? {}, {});
 });

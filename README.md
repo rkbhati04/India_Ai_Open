@@ -12,7 +12,7 @@ Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**,
 2. Select **Add** on a dish and open the bag on mobile. Choose **Review order**. Verify the items, total, delivery time and address before choosing **Yes, place order**. All orders are simulated.
 3. Choose **Track order**, then reopen the chat from the history panel. A guest session ends at sign-out. For a new test, use a fresh private session.
 
-On 24 December a fresh Chrome session completed this flow on Vercel through Render and Neon. Render initially returned 429 and 502 before recovering. If the service is waking up, wait for the health endpoint to return JSON and retry browsing. After an interrupted placement check **My orders** before confirming again.
+On 24 December a fresh Chrome session completed this flow on Vercel through Render and Neon. Render initially returned 429 and 502 before recovering. Guest sessions now wait on backend health before requesting a token. A failed guest connection leaves the draft editable. If the service is waking up, wait for the health endpoint to return JSON and retry browsing. After an interrupted placement check **My orders** before confirming again.
 
 **Deployment scope.** Menu browsing, direct dish and dietary meal requests, order review and tracking work without a model key. The Gemini production secret is configured. Model inference remains unverified on Vercel. Tool progress streams during processing. The final answer appears after validation. The [live Gemini evaluation](genie/evals/live.json) used local commerce services.
 
@@ -175,6 +175,8 @@ Clients that only support OAuth are not supported.
 
 ## Try context and order changes
 
+- Try "show me sweet things, because I want to eat sweet today" followed by "kuch spicy suggest kro". Genie searches for desserts first, then spicy food. Matching favorites from delivered orders get priority within your current restrictions. New guests get variety across restaurants.
+
 - Try "order spicy paneer", then "order panneer tikka salad two". The first applies a spice filter. The second corrects the food spelling and retains two servings. "Place order for 5th item" reviews a selection when that position exists. Placement still needs a separate yes.
 - At checkout with another active order at that restaurant, say "separate order" or, while eligible, "update existing order". A bare yes cannot decide between them. An update adds the cart to the unaccepted order and preserves its original clock. Review the combined total before confirming.
 - Try "I prefer paneer tikka" and ask "What do I usually like?" in another chat. "My usual" looks for past delivered dishes that remain available under current restrictions.
@@ -186,7 +188,7 @@ Try "I want to eat some healthy dish", then "something steamed". Genie explains 
 
 Browser speech input is optional. In supported browsers, select **Download Indian English for offline dictation** below the message box to install the browser's speech pack. With the pack available, Genie requests local recognition with dish-name hints. Other browsers may [process audio remotely](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) after consent. Offline dictation still needs a network connection to send the order.
 
-Genie asks for up to five interpretations of the audio. For a final result it can prefer a close dish-name alternative when the rest of the words match. A browser may return only one result. Review the editable draft before sending. Tests simulate speech events, including repeated partial results and changed prices. Physical recognition accuracy and speaker playback still need verification.
+Genie asks for up to five interpretations of the audio. For a final result it can prefer a close dish-name alternative when the rest of the words match. A browser may return only one result. For a misheard budget request, select the suggested wording to edit the draft. Review it before sending. Tests simulate speech events, including repeated partial results and changed prices. Physical recognition accuracy and speaker playback still need verification.
 
 ## AI usage log
 

@@ -28,7 +28,7 @@ import {
   Flame,
   Timer,
 } from 'lucide-react';
-import { Dictate, ReadReply, useSpeechPack } from './Voice';
+import { budgetSuggestion, Dictate, ReadReply, useSpeechPack } from './Voice';
 import { LiveOrder } from './LiveOrder';
 import { Bowl, Bag } from './art';
 
@@ -196,6 +196,7 @@ export default function Home() {
   const [panel, setPanel] = useState<Panel>();
   const [message, setMessage] = useState('');
   const speechPack = useSpeechPack();
+  const suggestion = budgetSuggestion(message);
   const [switchPending, setSwitchPending] = useState(false);
   const [pending, setPending] = useState('');
   const [review, setReview] = useState<Reply['checkout']>();
@@ -306,9 +307,9 @@ export default function Home() {
     open();
     setStep('');
     setPending(label ?? text);
-    setMessage('');
     void run(async () => {
       if (!user) await guest(defaults);
+      setMessage(current => current === message ? '' : current);
       const data = await api<Reply>('chat', {
         message: text,
         conversation_id: active?.id,
@@ -772,7 +773,8 @@ export default function Home() {
                     <div className="bubble">{pending}</div>
                     <div className="speaker">
                       <Sparkles />
-                      {step ? 'Working on ' + step.replaceAll('_', ' ') + '...' : 'Checking with Twiggy...'}
+                      {!user ? 'Connecting to Twiggy. The first visit can take up to a minute…'
+                        : step ? 'Working on ' + step.replaceAll('_', ' ') + '...' : 'Checking with Twiggy...'}
                     </div>
                   </>
                 )}
@@ -782,6 +784,10 @@ export default function Home() {
           </div>
           <footer>
             {!panel && errorBox}
+            {suggestion && !busy && <button type="button" className="link" onClick={() => {
+              setMessage(suggestion);
+              field.current?.focus();
+            }}>Did you mean “{suggestion}”?</button>}
             <form
               className="composer"
               onSubmit={(e) => {

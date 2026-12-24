@@ -5,6 +5,14 @@ const dishes = new Set('dosa idli paneer biryani samosa paratha poha khichdi sam
 type Alternative = { transcript: string; confidence?: number };
 type SpeechResult = ArrayLike<Alternative> & { isFinal?: boolean };
 
+// Offer a reviewable rewrite only for a bare price request. Never drop a
+// dish name, dietary restriction, quantity or time limit from a longer draft.
+export function budgetSuggestion(text: string) {
+  const match = text.trim().match(/^(?:so just|suggest|show me|find|recommend) (under|below|within) (?:₹\s*)?([1-9]\d{0,5}) (?:uses|this is|dishes|dish)[.?!]*$/i);
+  if (!match || !/^(?:so just)\b|\b(?:uses|this is)[.?!]*$/i.test(text.trim())) return;
+  return 'Suggest dishes ' + match[1].toLowerCase() + ' ₹' + match[2];
+}
+
 // Compare only actual recognition hypotheses. Never trade a different price,
 // quantity, negation or instruction for a stronger food vocabulary match.
 function heard(result: SpeechResult) {
@@ -12,9 +20,15 @@ function heard(result: SpeechResult) {
   const text = best?.transcript.trim() ?? '';
   if (!text || result.isFinal === false) return text;
   const words = text.toLowerCase().split(/\s+/);
+  const budget = budgetSuggestion(text)?.toLowerCase().replace('₹', '');
   for (const candidate of Array.from(result).slice(1)) {
     if (best.confidence && candidate.confidence && best.confidence - candidate.confidence > 0.15) continue;
     const other = candidate.transcript.trim().toLowerCase().split(/\s+/);
+    const normalized = other.join(' ').replace(/[.?!]+$/, '').replace(/₹\s*/, '')
+      .replace(/^suggest (under|below|within) (\d+) dishes$/, 'suggest dishes $1 $2');
+    if (budget && normalized === budget) {
+      return candidate.transcript.trim();
+    }
     if (other.length !== words.length) continue;
     const i = words.findIndex((word, j) => word !== other[j]);
     if (i < 0 || !dishes.has(other[i]) || dishes.has(words[i]) ||
@@ -119,7 +133,8 @@ export function Dictate({ disabled, local, onText, onError }: {
     recognition.maxAlternatives = 5;
     if (Phrase && 'phrases' in recognition) {
       try {
-        recognition.phrases = [...dishes, 'masala dosa', 'plain dosa', 'paneer tikka', 'gulab jamun']
+        recognition.phrases = [...dishes, 'masala dosa', 'plain dosa', 'paneer tikka', 'gulab jamun',
+          'suggest', 'dishes', 'suggest dishes', 'show me dishes', 'under', 'rupees']
           .map(name => new Phrase(name, 3));
       } catch { /* Some speech engines expose the API without supporting hints. */ }
     }

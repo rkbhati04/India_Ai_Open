@@ -53,7 +53,21 @@ test('dictation supplies food hints and preserves spoken constraints across alte
     assert.equal(await input.inputValue(), dish[0]);
     await emit([['No peanuts', 0.8], ['Add paneer', 0.79]]);
     assert.equal(await input.inputValue(), 'No peanuts');
+    const unclear = ['So just under 300 uses', 0.82];
+    await emit([unclear, ['Suggest under 500 dishes', 0.8]]);
+    assert.equal(await input.inputValue(), unclear[0]);
+    await emit([unclear, ['Suggest under 300 dishes', 0.8]]);
+    assert.equal(await input.inputValue(), 'Suggest under 300 dishes');
+    await emit([unclear]);
+    await page.getByRole('button', { name: /Did you mean.*Suggest dishes under ₹300/ }).click();
+    assert.equal(await input.inputValue(), 'Suggest dishes under ₹300');
     assert.equal(await page.locator('.bubble').count(), 0);
+    await page.route('**/api/web/guest', route => route.fulfill({
+      status: 503, json: { error: 'Service unavailable' },
+    }));
+    await page.getByLabel('Send message').click();
+    await page.getByText('Service unavailable').waitFor();
+    assert.equal(await input.inputValue(), 'Suggest dishes under ₹300');
   } finally { await browser.close(); }
 });
 
