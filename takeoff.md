@@ -279,3 +279,7 @@ Why: Two production guest requests failed before chat. The reported speech error
 ## D-068 | 2026-12-24 15:29 IST | Owner | Accepted
 Decision: Interpret broad cravings from the current request and prioritize matching dishes from that user?s past orders.
 Why: Asking for sweets or spicy food should surface eligible personalized options without requiring a dish or restaurant name.
+
+## D-069 | 2026-12-24 16:47 IST | Owner | Accepted
+Decision: Request two free five-minute UptimeRobot checks for the public Twiggy and Genie health URLs, with activation and alerts to the owner.
+Why: Detect service outages and reduce Render idle spin-down without invoking Gemini. Both endpoints only check liveness. Owner activation required.
