@@ -14,7 +14,7 @@ Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**,
 
 On 24 December a fresh Chrome session completed this flow on Vercel through Render and Neon. Render initially returned 429 and 502 before recovering. If the service is waking up, wait for the health endpoint to return JSON and retry browsing. After an interrupted placement check **My orders** before confirming again.
 
-**Deployment scope.** Menu browsing, direct dish and dietary meal requests, order review and tracking work without a model key. General Gemini chat needs a server-side production key and remains unverified on Vercel. Tool progress streams during processing. The final answer appears after validation. The [live Gemini evaluation](genie/evals/live.json) used local commerce services.
+**Deployment scope.** Menu browsing, direct dish and dietary meal requests, order review and tracking work without a model key. The Gemini production secret is configured. Model inference remains unverified on Vercel. Tool progress streams during processing. The final answer appears after validation. The [live Gemini evaluation](genie/evals/live.json) used local commerce services.
 
 **Hosting.** For Twiggy, install from the root lockfile, set `DATABASE_URL` privately, seed PostgreSQL once and run `node --import tsx src/server/index.ts`. For Genie deploy the `genie/` Next.js app with its own lockfile. Set `TWIGGY_BASE_URL=https://india-ai-open.onrender.com` and configure `GEMINI_API_KEY` only as a server-side secret. Check [Genie liveness](https://twiggy-genie-ochre-mu.vercel.app/api/health) separately from Twiggy health. The current frontend is a CLI deployment. Publishing a Git commit alone does not update it.
 

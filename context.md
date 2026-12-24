@@ -1,6 +1,6 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-24 11:52 IST by Codex
+**Last updated:** 2026-12-24 11:55 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
@@ -8,7 +8,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 ## State
 - Local preview and production verified both "Order dose under 200" and "order dosa under 200". Bengaluru correctly returned zero dishes, Hyderabad three affordable dosas, both guest carts empty. Genie build, 54 tests, 5 browser tests passed.
 - README, architecture and competition checklist updated. Verified relative links, report metrics and fenced blocks. Physical dictation produced a single draft, with dose for dosa. Corrected on dish lookup.
-- Vercel Hobby https://twiggy-genie-ochre-mu.vercel.app includes dictation fix. Render configured. Automatic approval review rejected exporting the key without explicit approval. No Gemini production key configured by Codex. Staging under %TEMP%/twiggy-deploy-20261224/twiggy-genie.
+- Vercel Hobby https://twiggy-genie-ochre-mu.vercel.app includes dictation fix. Render configured. Owner authorized production secret configuration. Sensitive variable added, presence verified, deployment ready. No live inference check. Staging under %TEMP%/twiggy-deploy-20261224/twiggy-genie.
 - Render recovered from 429/502. Fresh mobile Chrome guest checkout, tracking, chats and history passed via Vercel. Neon verified a 4-turn conversation with order. MCP listed eight tools and view_cart worked. Local voice preview 127.0.0.1:3111 (Twiggy 3110).
 - GitHub public confirmed. Clean 4f751b1 source archive npm ci and build passed. Official zip seeded twice on disposable PostgreSQL 18 (120/3000). Targeted git log scan found no matching credentials.
 - Broad meal requests use the diet-aware MCP search directly. Both builds, backend 67, Genie 54, Chrome 5 and local smoke passed. Browser needs PLAYWRIGHT_PATH if playwright is absent. Offline 36/40, case 2 ordered, zero violations. No new live run.
@@ -38,7 +38,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Await explicit authorization before configuring the Vercel Gemini secret. Confirm speaker playback, original organizer brief and Dec 25 commit history. No new Gemini evaluation without approval.
+Improve microphone recognition with food vocabulary and recognition alternatives. Confirm speaker playback, original organizer brief and Dec 25 commit history. No new Gemini evaluation without approval.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.
@@ -53,7 +53,7 @@ No unfinished local function. Approval and placement use trusted commerce state.
 - `confirmation_id` does not prove the user said yes; Genie's host must gate `place_order`.
 
 ## Open questions for the owner
-Vercel key approval, physical speaker result and original organizer brief.
+Physical speaker result and original organizer brief.
 
 ## Commands
 - Optional live API check (consumes quota): npm.cmd --prefix genie run check:gemini

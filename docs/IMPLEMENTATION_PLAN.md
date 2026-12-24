@@ -68,7 +68,8 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] Voice draft and read-aloud controls tested with simulated browser APIs.
 - [x] Production website deployed. Desktop Chrome passed simulated speech revisions, manual edits and late events.
 - [ ] Retest physical dictation and speaker playback after the repeated-fragment fix.
-- [ ] Configure the production model credential with authorization and verify a model-backed request.
+- [x] Configure the production model credential with authorization and redeploy.
+- [ ] Verify a model-backed request on Vercel.
 
 ## Schedule (submit by 25 December)
 

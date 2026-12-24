@@ -263,3 +263,7 @@ Why: Physical testing exposed repeated partial results in the composer. A deploy
 ## D-064 | 2026-12-24 11:52 IST | Codex | Proposed
 Decision: Separate trailing price limits from direct dish names and apply the total to the requested quantity. Interpret dose as dosa only in a dish lookup and disclose the correction.
 Why: A restaurant name match surfaced unrelated desserts. Live tests now return no Bengaluru match under INR 200 and three Hyderabad dosas without a cart write.
+
+## D-065 | 2026-12-24 11:55 IST | Owner | Accepted
+Decision: Configure Gemini as a sensitive production setting in the owner?s Vercel project and redeploy. Keep the value out of logs and source.
+Why: Enable deployed model-backed chat. No new live evaluation authorized.
