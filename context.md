@@ -1,27 +1,30 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-24 11:35 IST by Codex
+**Last updated:** 2026-12-24 11:42 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Vercel Hobby https://twiggy-genie-ochre-mu.vercel.app deployed from app files matching a35f19f. TWIGGY_BASE_URL set. Gemini production secret blocked pending explicit approval. Staging under %TEMP%/twiggy-deploy-20261224/twiggy-genie.
+- Fresh Chrome homepage 200, guest 502, Render health 429 then 502. Neon query OK. Local 127.0.0.1:3111/3110 Chrome guest checkout, tracking and four saved turns passed. Physical voice pending.
+- GitHub public confirmed. Clean 4f751b1 source archive npm ci and build passed. Official zip seeded twice on disposable PostgreSQL 18 (120/3000). Targeted git log scan found no matching credentials.
 - Broad meal requests use the diet-aware MCP search directly. Both builds, backend 67, Genie 54, Chrome 5 and local smoke passed. Browser needs PLAYWRIGHT_PATH if playwright is absent. Offline 36/40, case 2 ordered, zero violations. No new live run.
 - Approved paced Gemini rerun at bde2466 completed 35/40, zero recorded violations, zero 502s, 28 requests, 22498 tokens, 3769.68 ms average including pacing. Case 2 regressed (114 eligible, missed available dish). 5/6/15/29 unexercised. Prior 28/40 saved as genie/evals/live-2026-12-23.json. README still shows the earlier run.
 - Local search fix committed at d4a1d17. Offline window comparison in genie/evals/history.mjs passed for 3/6/12 pairs and an 8192-byte budget. Keep six for now. All six live HTTP 502s occurred on turn one. No live comparison yet.
-- Owner redeployed through e19369f. Render health, demo login, profile, orders and conversations returned 200. Anonymous orders returned 401. Neon counts verified. Production checkout not exercised. New local Genie search change not deployed.
+- Owner redeployed through e19369f. Render health, demo login, profile, orders and conversations returned 200. Anonymous orders returned 401. Neon counts verified. Production checkout not exercised.
 - Reproduced a post-search 503 as chat 502. Single validated searches now skip the second generation, even for no matches. Both builds, 67 backend and 54 Genie tests, local smoke and offline 36/40 (0 violations) passed. An initial test fixture hit 429 and polluted prompt counts, corrected by reusing its account. Live score unchanged.
-- Both builds, 67 backend tests, smoke including eight injection venues, 54 Genie tests, 5 Chrome tests and MiniLM check passed. Paced Gemini 28/40, 92 requests, no quota stop. Final offline 36/40 including the three egg conflicts. Zero recorded violations in either run. README and genie/evals/*.json hold results.
+- Both builds, 67 backend tests, smoke including eight injection venues, 54 Genie tests, 5 Chrome tests and MiniLM check passed. Paced Gemini 28/40, 92 requests, no quota stop. Final offline 36/40 including the three egg conflicts. Zero recorded violations in either run. Historical baseline only.
 - Closed-restaurant database race fixed. PostgreSQL rechecks the restaurant row under FOR SHARE before persisting additions, preview or confirmation. Tested closure after startup, including updates and rollback. 67 backend tests and isolated PostgreSQL replay passed.
 - Hinglish commands, voice drafts and read-aloud tested with mocked speech APIs. No physical audio verification.
 - Browser streams NDJSON tool progress, validated final replies and session-scoped SSE order events. No token streaming.
 - Owner-scoped preferences, delivered-order suggestions and optional MiniLM retrieval tested with PGlite/pgvector. No shared vector migration.
 - Same-restaurant active orders prompt at checkout. Only PLACED orders can receive additions after an explicit choice and fresh review. Tested identity, closed/accepted/cancelled races and injection exclusion.
 - Direct dish spelling, spice, quantities and numbered selection tested against the Hyderabad paneer example. A numbered placement request previews the selected item.
-- Existing previews on 3100/3103 may have stale code. No deployment of current changes.
+- Existing previews on 3100/3103 may have stale code.
 - Verified Sweet Corner 85 item 23 after Desi Cafe 55 item 17, keep/replace buttons and typed confirmations. Tested recovery on simulated old history. Store up to five earlier lists plus current per chat.
 - INR formatting via Intl. Plain dish orders use MCP search. No samosa in catalog, so no match is expected. Browse lists nearby restaurants then opens their safe menu. New preview returned 18 eligible restaurants for Bengaluru veg.
-- Browser entry genie/app/page.tsx, style.css and art.tsx. Cookie session actions under genie/app/api/web/[action]/route.ts. Authenticated GET /api/orders added to Twiggy. Deploy backend before pointing web app at Render. Browser tests use Playwright + installed Chrome per README. No deployment performed.
+- Browser entry genie/app/page.tsx, style.css and art.tsx. Cookie session actions under genie/app/api/web/[action]/route.ts. Authenticated GET /api/orders added to Twiggy. Deploy backend before pointing web app at Render. Browser tests use Playwright + installed Chrome per README.
 - Bound checkout stages live in order_confirmations.data, never editable history. No new SQL or secrets. Genie uses deterministic host approval. No model tool for placement.
 - Genie POST /api/chat on port 3001 takes message plus conversation_id and version together for continuation. One cart per user. Try checkout, yes, second yes only for warnings requiring approval, order status.
 - Tests include forged history, stale and racing approvals, a simulated lost placement response and receipt recovery across service instances with FakePgPool. Actual Neon and Render checkout still unverified.
@@ -33,10 +36,10 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Deploy Genie from a clean copy to Vercel Hobby. Verify Render and Neon checkout, physical voice and submission docs. No further Gemini evaluation without fresh approval.
+Check Render startup logs and /health. Verify guest checkout and history on Vercel once healthy. Configure Gemini only with explicit approval. No further live evaluation without approval.
 
 ## Half done
-No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Review temporary six-turn window before final prototype. In genie/server/agent.ts investigate incomplete lookups for live cases 15 and 23. Chat returned 502 without a recorded provider code. Cases 9, 14, 21 and 27 recorded provider 503. The new allergen response for 19, 26 and 33 is tested locally only.
+No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.
 
 ## Traps to remember
 - Render free tier sleeps after 15 idle minutes (~50s cold start).

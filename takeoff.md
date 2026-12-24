@@ -251,3 +251,7 @@ Why: Measure the search change against the preserved 28/40 baseline. The run com
 ## D-061 | 2026-12-24 11:35 IST | Codex | Proposed
 Decision: Treat simple dietary meal requests as filtered search, rank common lighter dishes by name and disclose missing nutrition information.
 Why: Case 2 missed available dishes. Its exact Gemini arguments were not recorded. The local regression checks a Jain lunch without a literal meal-name filter or model request.
+
+## D-062 | 2026-12-24 11:42 IST | Codex | Proposed
+Decision: Host Genie on Vercel Hobby from a clean copy of its application and build files. Keep Render as the backend and Neon as persistent storage.
+Why: Independent deployment keeps the dataset and local secrets out of uploads. The site is reachable but Render health and guest access failed. Gemini secret configuration awaits explicit approval.
