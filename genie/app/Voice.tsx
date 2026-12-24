@@ -80,6 +80,7 @@ export function useSpeechPack() {
       .then(value => { if (active) setStatus(value); }).catch(() => {});
     return () => { active = false; };
   }, []);
+  const [reason, setReason] = useState('');
   async function install() {
     setStatus('installing');
     try {
@@ -88,15 +89,26 @@ export function useSpeechPack() {
         setStatus('available');
         return;
       }
-    } catch { /* The browser can deny or cancel a language download. */ }
+      setReason('Your browser did not finish installing the pack.');
+    } catch (error) {
+      setReason(error instanceof DOMException && error.name === 'NotAllowedError'
+        ? 'Your browser blocked the download.' : 'The speech pack download failed.');
+    }
     setStatus('failed');
   }
   return {
     local: status === 'available',
-    control: status === 'installing' ? ' · Downloading Indian English…'
-      : status === 'downloadable' || status === 'failed' ? <> · <button type="button" className="link" onClick={install}>
-        {status === 'failed' ? 'Retry speech pack download' : 'Download Indian English for offline dictation'}
-      </button></> : null,
+    control: status && status !== 'unavailable' ? <div role="status">
+      <strong>Indian English dictation</strong>
+      {status === 'available' ? <p>On-device speech recognition is ready.</p>
+        : status === 'installing' || status === 'downloading' ? <p>Downloading speech pack...</p>
+        : <>
+          <p>{status === 'failed' && reason + ' '}The pack is optional. You can still use the microphone with browser speech processing after consent.</p>
+          <button type="button" className="link" onClick={install}>
+            {status === 'failed' ? 'Retry speech pack download' : 'Download Indian English for offline dictation'}
+          </button>
+        </>}
+    </div> : null,
   };
 }
 

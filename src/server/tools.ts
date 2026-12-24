@@ -71,6 +71,7 @@ const CartItemOutSchema = z.strictObject({
 
 const CartOutSchema = z.strictObject({
   restaurant_id: z.string().nullable(),
+  restaurant_name: z.string().nullable(),
   items: z.array(CartItemOutSchema),
   total: z.number(),
   eta_mins: z.number().nullable(),
@@ -132,6 +133,7 @@ export function formatSearch(results: RestaurantSearchResult[]) {
       distance_km: r.distanceKm,
       dishes: r.matchingDishes.map((d) => ({
         dish_id: d.id,
+        rating: d.rating,
         name: d.name,
         price: d.price,
         veg_type: d.veg_type,
@@ -150,6 +152,7 @@ export function formatTracking(order: Order) {
 export function formatCart(cart: CartView) {
   return {
     restaurant_id: cart.restaurant?.id ?? null,
+    restaurant_name: cart.restaurant?.name ?? null,
     items: formatItems(cart.items),
     total: cart.totalAmount,
     eta_mins: cart.etaMinutes,
@@ -269,6 +272,7 @@ export function registerTwiggyTools(
             dishes: z.array(
               z.strictObject({
                 dish_id: z.string(),
+                rating: z.number(),
                 name: z.string(),
                 price: z.number(),
                 veg_type: z.string(),
@@ -330,6 +334,7 @@ export function registerTwiggyTools(
         items: z.array(
           z.strictObject({
             dish_id: z.string(),
+            rating: z.number(),
             name: z.string(),
             price: z.number(),
             spice_level: z.number(),
@@ -366,6 +371,7 @@ export function registerTwiggyTools(
           eta_mins: menu.etaMinutes,
           items: menu.dishes.map((entry) => ({
             dish_id: entry.dish.id,
+            rating: entry.dish.rating,
             name: entry.dish.name,
             price: entry.dish.price,
             spice_level: entry.dish.spice_level,

@@ -53,7 +53,7 @@ function review(p: Preview, stage: 'confirm' | 'extra') {
   // Save a summary without the delivery address. The full preview is returned only to the caller.
   if (related) lines.unshift(updating ? 'Updated order including your original items' : 'Separate new order');
   const summary = [...lines, 'Your total is \u20b9' + p.total + '. Estimated delivery in ' + p.eta_mins + ' minutes.',
-    ...p.warnings, 'Valid until ' + p.expires_at + '.', question].join('\n');
+    ...p.warnings, 'Valid until ' + new Date(p.expires_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'medium' }) + ' IST' + '.', question].join('\n');
   return { reply: 'Deliver to ' + p.address + '\n' + summary, summary, checkout: { stage, preview } };
 }
 
@@ -141,7 +141,7 @@ export async function handleCheckout(client: Client, session: Session, message: 
     if (editing && !cancel) return;
     return notice('cancelled', 'Checkout cancelled. Your cart is unchanged.');
   }
-  if (p.related && !p.related.decision) {
+  if (p.related && !p.related.decision && yes) {
     await session.checkout('repeat', p.confirmation_id);
     return review(p, active.stage);
   }
@@ -151,7 +151,7 @@ export async function handleCheckout(client: Client, session: Session, message: 
       return review(p, active.stage);
     }
     await session.checkout('cancel', p.confirmation_id);
-    return notice('cancelled', 'Checkout paused. Nothing was ordered. What would you like to change?');
+    return { ...notice('cancelled', 'Checkout paused. Nothing was ordered. What would you like to change?'), interrupted: true };
   }
   if (active.stage === 'confirm' && p.requires.length) {
     await session.checkout('extra', p.confirmation_id);

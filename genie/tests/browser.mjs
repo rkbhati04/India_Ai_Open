@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { origin } from './fixture.mjs';
 
+// No external inference, including when Next loads a local .env file.
+process.env.GEMINI_API_KEY = '';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 
 test('dictation supplies food hints and preserves spoken constraints across alternatives', async () => {
@@ -17,14 +19,28 @@ test('dictation supplies food hints and preserves spoken constraints across alte
       };
       window.SpeechRecognition = class {
         static async available() { return 'downloadable'; }
-        static async install({ langs }) { return langs[0] === 'en-IN'; }
+        static async install({ langs }) { return window.retry && langs[0] === 'en-IN'; }
         phrases = [];
         start() { window.rec = this; }
         abort() {}
       };
     });
     await page.goto(origin, { waitUntil: 'networkidle' });
+    const settings = page.getByRole('button', { name: 'Genie preferences', exact: true }).first();
+    await settings.click();
     await page.getByRole('button', { name: 'Download Indian English for offline dictation' }).click();
+    await page.getByText(/did not finish installing/).waitFor();
+    await page.getByLabel('Close', { exact: true }).click();
+    assert.equal(await page.getByText('Retry speech pack download').count(), 0);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByLabel('Dictate message').click();
+    assert.equal(await page.evaluate(() => !!window.rec.processLocally), false);
+    await page.getByLabel('Stop listening').click();
+    await settings.click();
+    await page.evaluate(() => { window.retry = true; });
+    await page.getByText('Retry speech pack download').click();
+    await page.getByText(/On-device speech recognition is ready/).waitFor();
+    await page.getByLabel('Close', { exact: true }).click();
     await page.getByLabel('Dictate message').click();
     assert.deepEqual(await page.evaluate(() => [
       window.rec.lang, window.rec.maxAlternatives, window.rec.processLocally,
@@ -196,9 +212,9 @@ test('older menu choice asks before switching restaurants', async () => {
     await click('See nearby restaurants');
     await page.locator('.directory button').filter({ hasText: 'Sweet Corner 85' }).click();
     const sweet = page.locator('.results').first();
-    await sweet.locator('.dish').nth(22).waitFor();
+    await sweet.locator('.dish[data-option="23"]').waitFor();
     await page.locator('.directory button').filter({ hasText: 'Desi Cafe 55' }).click();
-    await page.locator('.results').nth(1).locator('.dish').nth(16).getByRole('button').click();
+    await page.locator('.results').nth(1).locator('.dish[data-option="17"]').getByRole('button').click();
     await page.locator('.item').filter({ hasText: 'Fruit Custard' }).waitFor();
     await type('add 23th item( idli sambar (combo))');
     await page.getByText('Replace cart', { exact: true }).waitFor();
@@ -207,7 +223,7 @@ test('older menu choice asks before switching restaurants', async () => {
     await page.screenshot({ path: join(tmpdir(), 'twiggy-switch.png') });
     await click('Keep my cart');
     await page.getByText(/Kept your current cart/).waitFor();
-    await sweet.locator('.dish').nth(22).getByRole('button').click();
+    await sweet.locator('.dish[data-option="23"]').getByRole('button').click();
     await click('Replace cart');
     await page.locator('.item').filter({ hasText: 'Idli Sambar' }).waitFor();
     assert.equal(await page.locator('.item').count(), 1);
@@ -254,4 +270,35 @@ test('dictation creates a draft and read-aloud uses the visible chat reply', asy
     await page.getByRole('button', { name: 'Read reply aloud' }).click();
     assert.match(await page.evaluate(() => window.spoken), /Kaunsa option/);
   } finally { await browser.close(); }
+});
+
+test('one Royal Co rice card preserves three options and checkout menu context', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(12000);
+    const send = async message => {
+      await page.getByLabel('Message Genie').fill(message);
+      await page.getByLabel('Send message').click();
+    };
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    await send('Show menu R019');
+    const group = page.locator('.dishGroup').filter({ has: page.getByText('Schezwan Fried Rice', { exact: true }) });
+    await group.first().waitFor();
+    assert.equal(await group.count(), 1);
+    assert.equal(await group.locator('.dish').count(), 3);
+    const choice = group.locator('.dish').filter({ hasText: '46 min' });
+    assert.match(await choice.innerText(), /Spice 5\/5.*4.5\/5 stars/);
+    await choice.getByRole('button').click();
+    await page.locator('.answer').filter({ hasText: /46 minutes/ }).waitFor();
+    await send('checkout');
+    await page.locator('.review').filter({ hasText: 'Royal Co 19' }).waitFor();
+    await send('okay show the menu for this restro');
+    await page.getByText(/Checkout paused/).waitFor();
+    assert.equal(await group.count(), 2);
+    assert.equal(await page.locator('.review').count(), 0);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  } finally {
+    await browser.close();
+  }
 });

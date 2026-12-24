@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 export const cartSchema = z.object({
   restaurant_id: z.string().nullable(),
+  restaurant_name: z.string().nullable().optional(),
   items: z.array(z.object({
     dish_id: z.string(),
     name: z.string(),

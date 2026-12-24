@@ -141,8 +141,9 @@ test('tracking returns an owned order and withholds it from a second user', asyn
 
 test('vague requests ask one question before any model lookup or cart change', async () => {
   const before = prompts.length;
+  const headers = await user('veg');
   for (const message of ['Order me something good', 'Something nice', 'Suggest anything for lunch']) {
-    const data = await (await chat(await user('veg'), { message })).json();
+    const data = await (await chat(headers, { message })).json();
     assert.match(data.reply, /what kind of food.*Which cuisine would you like\?$/);
     assert.deepEqual(data.recommendations, []);
     assert.deepEqual(data.trace, []);
@@ -523,4 +524,51 @@ test('a named allergen conflict explains why before proposing any substitute', a
   assert.deepEqual(reply.recommendations, []);
   assert.equal(prompts.length, before);
   assert.deepEqual((await (await fetch(origin + '/api/cart', { headers: h })).json()).items, []);
+});
+
+test('menu follow-ups use live cart at checkout, disarm approval and preserve exact dish choices', async () => {
+  const h = await user('veg');
+  const menu = await turn(h, null, 'Show menu R019');
+  const rice = menu.recommendations.filter(d => d.name === 'Schezwan Fried Rice');
+  assert.deepEqual(rice.map(d => d.dish_id).sort(), ['D0452', 'D0453', 'D0455']);
+  assert.ok(rice.every(d => d.rating && d.spice_level));
+  const added = await turn(h, menu, 'Add D0455');
+  const cart = async () => (await fetch(origin + '/api/cart', { headers: h })).json();
+  const before = await cart();
+  assert.equal(before.restaurant_name, 'Royal Co 19');
+  const other = await turn(h, added, 'Show menu R055');
+  const review = await turn(h, other, 'checkout');
+  assert.equal(review.checkout.stage, 'confirm');
+  propose = () => [{ functionCall: { name: 'interpret', args: { intent: 'menu', target: 'current' } } }];
+  const result = await turn(h, review, 'okay show the menu for this restro');
+  assert.equal(result.tokens, 15);
+  assert.match(result.reply, /Checkout paused/);
+  assert.deepEqual(result.trace.map(t => t.tool), ['get_menu']);
+  assert.equal(result.trace[0].input.restaurant_id, 'R019');
+  assert.equal(result.trace[0].input.safe_only, true);
+  assert.deepEqual(result.recommendations, menu.recommendations);
+  const stale = await turn(h, result, 'yes');
+  assert.equal(stale.checkout.stage, 'invalid');
+  assert.deepEqual(await cart(), before);
+  const again = await turn(h, stale, 'checkout');
+  const indirect = await turn(h, again, 'Any more choices from the kitchen making my food?');
+  assert.equal(indirect.trace[0].input.restaurant_id, 'R019');
+  propose = () => [{ functionCall: { name: 'interpret', args: { intent: 'menu', target: 'named', name: 'Desi Cafe 55' } } }];
+  const named = await turn(h, indirect, 'show the menu for Desi Cafe 55');
+  assert.equal(named.trace.at(-1).input.restaurant_id, 'R055');
+  propose = () => [{ functionCall: { name: 'place_order', args: {} } }];
+  const fallback = await turn(h, named, 'iss restro ka menu dikhao');
+  assert.equal(fallback.trace[0].input.restaurant_id, 'R055');
+  assert.deepEqual(await cart(), before);
+  const fresh = await turn(h, null, 'show the menu for this restro');
+  assert.equal(fresh.trace[0].input.restaurant_id, 'R019');
+  const preview = await turn(h, fresh, 'checkout');
+  propose = () => [{ functionCall: { name: 'interpret', args: { intent: 'spicy', target: 'none' } } }];
+  const spicy = await turn(h, preview, 'Actually, how about something with a kick?');
+  assert.ok(spicy.recommendations.length && spicy.recommendations.every(d => d.spice_level >= 3));
+  assert.deepEqual(await cart(), before);
+  propose = () => [{ functionCall: { name: 'interpret', args: { intent: 'menu', target: 'current' } } }];
+  const ambiguous = await turn(h, spicy, 'what else do they have?');
+  assert.match(ambiguous.reply, /Which restaurant/);
+  assert.deepEqual(ambiguous.trace, []);
 });

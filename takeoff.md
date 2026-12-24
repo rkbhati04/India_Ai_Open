@@ -283,3 +283,7 @@ Why: Asking for sweets or spicy food should surface eligible personalized option
 ## D-069 | 2026-12-24 16:47 IST | Owner | Accepted
 Decision: Request two free five-minute UptimeRobot checks for the public Twiggy and Genie health URLs, with activation and alerts to the owner.
 Why: Detect service outages and reduce Render idle spin-down without invoking Gemini. Both endpoints only check liveness. Owner activation required.
+
+## D-070 | 2026-12-24 19:44 IST | Owner | Accepted
+Decision: Use model interpretation for conversational follow-ups, then ground the action in user-specific memory and authenticated tools. Keep approval and edits under host control. Group same-name dishes per venue and make offline dictation optional in preferences.
+Why: Checkout intercepted a menu question, distinct Royal Co 19 items looked identical and a failed speech pack download obscured browser dictation. A new checkout review is required after browsing.

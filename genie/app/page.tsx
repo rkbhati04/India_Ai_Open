@@ -40,7 +40,19 @@ type Profile = {
   allergens: string[];
   defaultBudget: number;
 };
+function groupedDishes(dishes: Dish[]) {
+  const groups = new Map<string, { dish: Dish; position: number }[]>();
+  dishes.forEach((dish, index) => {
+    const key = JSON.stringify([dish.restaurant_id, dish.name]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push({ dish, position: index + 1 });
+  });
+  return [...groups.values()];
+}
+
 type Dish = {
+  restaurant_id: string;
+  rating?: number;
   dish_id: string;
   name: string;
   price: number;
@@ -49,7 +61,7 @@ type Dish = {
   spice_level: number;
 };
 type Item = { dish_id: string; name: string; quantity: number; line_total: number };
-type Cart = { items: Item[]; total: number; eta_mins: number | null };
+type Cart = { restaurant_name?: string; items: Item[]; total: number; eta_mins: number | null };
 type Order = Cart & { order_id: string; restaurant: string; status: string };
 type Summary = { id: string; title: string; version: number };
 type Restaurant = {
@@ -449,6 +461,7 @@ export default function Home() {
         </div>
       ) : (
         <div className="cartBody">
+          {cart.restaurant_name && <strong>{cart.restaurant_name}</strong>}
           {cart.items.map((i) => (
             <div className="item" key={i.dish_id}>
               <strong>{i.name}</strong>
@@ -652,18 +665,23 @@ export default function Home() {
                         <p>
                           {turn.assistant.includes('Which replacement')
                             ? 'Which replacement would you like?'
-                            : turn.assistant.split('\n')[0].includes('?') ? turn.assistant.split('\n')[0] : 'Here are your matches.'}
+                            : turn.assistant.startsWith('Checkout paused.') || turn.assistant.split('\n')[0].includes('?') ? turn.assistant.split('\n')[0] : 'Here are your matches.'}
                         </p>
                         <div className="results">
-                          {turn.dishes.map((d, j) => (
-                            <div className="dish" key={d.dish_id}>
-                              {photo(d.name) && <img alt="" src={'/food/' + photo(d.name) + '.jpg'} />}
+                          {groupedDishes(turn.dishes).map(group => {
+                            const first = group[0].dish;
+                            return <div className="dishGroup" key={first.dish_id}>
+                              {photo(first.name) && <img alt="" src={'/food/' + photo(first.name) + '.jpg'} />}
                               <div>
-                                <strong>
-                                  {j + 1}. {d.name}
-                                </strong>
+                                <strong>{group.length === 1 && group[0].position + '. '}{first.name}</strong>
+                                <small className="restaurantName">{first.restaurant}</small>
+                              </div>
+                              {group.map(({ dish: d, position }) => (
+                              <div className="dish" key={d.dish_id} data-option={position}>
                                 <small>
-                                  <b className="restaurantName">{d.restaurant}</b> &middot; {d.eta_mins} min
+                                  {group.length > 1 && <b>Option {position} &middot; </b>}
+                                  {d.eta_mins} min &middot; Spice {d.spice_level}/5
+                                  {d.rating != null && <> &middot; {d.rating}/5 stars</>}
                                 </small>
                                 <div className="row">
                                   <b>{money(d.price)}</b>
@@ -676,7 +694,7 @@ export default function Home() {
                                           : send(
                                           (turn.assistant.includes('Which replacement') ? '' : 'Add ') +
                                             'option ' +
-                                            (j + 1),
+                                            position,
                                         )
                                       }
                                     >
@@ -686,14 +704,16 @@ export default function Home() {
                                   )}
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                              ))}
+                            </div>;
+                          })}
                         </div>
                         <small>Photos are illustrative.</small>
                       </>
                     ) : i === turns.length - 1 && checkoutPreview ? (
                       <div className="review">
                         <h3>{review?.stage === 'extra' ? 'Additional approval' : updating ? 'Review updated order with original items' : checkoutPreview.related ? 'Review separate order' : 'Review your order'}</h3>
+                        {cart.restaurant_name && <strong>{cart.restaurant_name}</strong>}
                         {checkoutPreview.items.map((item) => (
                           <div className="row" key={item.dish_id}>
                             <span>
@@ -818,7 +838,6 @@ export default function Home() {
               {user
                 ? 'Simulated orders \u00b7 Review your cart before confirming.'
                 : 'Start as a guest or sign in to save your chats.'}
-              {speechPack.control}
             </small>
           </footer>
         </section>
@@ -937,6 +956,7 @@ export default function Home() {
           )}
           {['signup', 'login', 'preferences'].includes(panel) && (
             <form className="settings" key={panel} onSubmit={submit}>
+              {panel === 'preferences' && speechPack.control}
               {panel !== 'preferences' && (
                 <>
                   <label>
