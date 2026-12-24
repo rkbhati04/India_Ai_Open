@@ -1,23 +1,93 @@
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Square, Volume2 } from 'lucide-react';
 
+const dishes = new Set('dosa idli paneer biryani samosa paratha poha khichdi sambar tikka uttapam dhokla rasmalai chole bhature'.split(' '));
+type Alternative = { transcript: string; confidence?: number };
+type SpeechResult = ArrayLike<Alternative> & { isFinal?: boolean };
+
+// Compare only actual recognition hypotheses. Never trade a different price,
+// quantity, negation or instruction for a stronger food vocabulary match.
+function heard(result: SpeechResult) {
+  const best = result[0];
+  const text = best?.transcript.trim() ?? '';
+  if (!text || result.isFinal === false) return text;
+  const words = text.toLowerCase().split(/\s+/);
+  for (const candidate of Array.from(result).slice(1)) {
+    if (best.confidence && candidate.confidence && best.confidence - candidate.confidence > 0.15) continue;
+    const other = candidate.transcript.trim().toLowerCase().split(/\s+/);
+    if (other.length !== words.length) continue;
+    const i = words.findIndex((word, j) => word !== other[j]);
+    if (i < 0 || !dishes.has(other[i]) || dishes.has(words[i]) ||
+        words[i].length !== other[i].length || !/^[a-z]+$/.test(words[i]) ||
+        words.some((word, j) => j !== i && word !== other[j])) continue;
+    if ([...words[i]].filter((letter, j) => letter !== other[i][j]).length === 1) {
+      return candidate.transcript.trim();
+    }
+  }
+  return text;
+}
+
 type Recognition = {
   lang: string;
+  processLocally?: boolean;
+  maxAlternatives: number;
+  phrases?: unknown[];
   continuous: boolean;
   interimResults: boolean;
   start(): void;
   abort(): void;
   onend(): void;
-  onerror(): void;
-  onresult(event: { results: { transcript: string }[][] }): void;
+  onerror(event?: { error: string }): void;
+  onresult(event: { results: ArrayLike<SpeechResult> }): void;
+};
+type Engine = {
+  new (): Recognition;
+  available?(options: { langs: string[]; processLocally: boolean }): Promise<string>;
+  install?(options: { langs: string[] }): Promise<boolean>;
 };
 type SpeechWindow = Window & {
-  SpeechRecognition?: new () => Recognition;
-  webkitSpeechRecognition?: new () => Recognition;
+  SpeechRecognition?: Engine;
+  webkitSpeechRecognition?: Engine;
+  SpeechRecognitionPhrase?: new (phrase: string, boost: number) => unknown;
 };
 
-export function Dictate({ disabled, onText, onError }: {
-  disabled: boolean; onText(text: string, previous: string): void; onError(message: string): void;
+function engine() {
+  const browser = window as SpeechWindow;
+  return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+}
+
+export function useSpeechPack() {
+  const [status, setStatus] = useState('');
+  useEffect(() => {
+    const Speech = engine();
+    if (!Speech?.available || !Speech.install) return;
+    let active = true;
+    Speech.available({ langs: ['en-IN'], processLocally: true })
+      .then(value => { if (active) setStatus(value); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  async function install() {
+    setStatus('installing');
+    try {
+      const Speech = engine();
+      if (await Speech?.install?.({ langs: ['en-IN'] })) {
+        setStatus('available');
+        return;
+      }
+    } catch { /* The browser can deny or cancel a language download. */ }
+    setStatus('failed');
+  }
+  return {
+    local: status === 'available',
+    control: status === 'installing' ? ' · Downloading Indian English…'
+      : status === 'downloadable' || status === 'failed' ? <> · <button type="button" className="link" onClick={install}>
+        {status === 'failed' ? 'Retry speech pack download' : 'Download Indian English for offline dictation'}
+      </button></> : null,
+  };
+}
+
+export function Dictate({ disabled, local, onText, onError }: {
+  disabled: boolean; local: boolean; onText(text: string, previous: string): void; onError(message: string): void;
 }) {
   const active = useRef<Recognition | null>(null);
   const [listening, setListening] = useState(false);
@@ -34,20 +104,32 @@ export function Dictate({ disabled, onText, onError }: {
   function toggle() {
     if (active.current) { stop(); setListening(false); return; }
     const browser = window as SpeechWindow;
-    const Speech = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
+    const Speech = engine();
     if (!Speech) return onError('Voice input is unavailable in this browser. Please type your message.');
-    if (!consent.current && !window.confirm('Your browser may send audio to its speech provider. Start dictation? Review the text before sending.')) return;
-    consent.current = true;
+    if (!local && !consent.current && !window.confirm('Your browser may send audio to its speech provider. Start dictation? Review the text before sending.')) return;
+    if (!local) consent.current = true;
+    // Chrome's remote engine rejects speech hints even when the API exists.
+    listen(Speech, local || !Speech.available ? browser.SpeechRecognitionPhrase : undefined);
+  }
+  function listen(Speech: new () => Recognition, Phrase?: SpeechWindow['SpeechRecognitionPhrase']) {
     const recognition = new Speech();
     active.current = recognition;
+    if (local) recognition.processLocally = true;
     recognition.lang = 'en-IN';
+    recognition.maxAlternatives = 5;
+    if (Phrase && 'phrases' in recognition) {
+      try {
+        recognition.phrases = [...dishes, 'masala dosa', 'plain dosa', 'paneer tikka', 'gulab jamun']
+          .map(name => new Phrase(name, 3));
+      } catch { /* Some speech engines expose the API without supporting hints. */ }
+    }
     recognition.continuous = false;
     recognition.interimResults = true;
     let previous = '';
     recognition.onresult = event => {
       if (active.current !== recognition) return;
       // Each event contains the session's current results, including revisions.
-      const text = Array.from(event.results, result => result[0]?.transcript.trim())
+      const text = Array.from(event.results, heard)
         .filter(Boolean).join(' ').slice(0, 1500);
       if (text === previous) return;
       onText(text, previous);
@@ -58,7 +140,11 @@ export function Dictate({ disabled, onText, onError }: {
       active.current = null;
       setListening(false);
     };
-    recognition.onerror = () => {
+    recognition.onerror = event => {
+      if (active.current === recognition && Phrase && !previous && event?.error === 'phrases-not-supported') {
+        listen(Speech);
+        return;
+      }
       if (active.current === recognition) onError('Voice input failed. Check microphone access or type your message.');
       recognition.onend();
     };

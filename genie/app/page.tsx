@@ -28,7 +28,7 @@ import {
   Flame,
   Timer,
 } from 'lucide-react';
-import { Dictate, ReadReply } from './Voice';
+import { Dictate, ReadReply, useSpeechPack } from './Voice';
 import { LiveOrder } from './LiveOrder';
 import { Bowl, Bag } from './art';
 
@@ -195,6 +195,7 @@ export default function Home() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [panel, setPanel] = useState<Panel>();
   const [message, setMessage] = useState('');
+  const speechPack = useSpeechPack();
   const [switchPending, setSwitchPending] = useState(false);
   const [pending, setPending] = useState('');
   const [review, setReview] = useState<Reply['checkout']>();
@@ -788,7 +789,7 @@ export default function Home() {
                 send(message.trim());
               }}
             >
-              <Dictate key={active?.id ?? 'new'} disabled={busy} onError={setError}
+              <Dictate key={active?.id ?? 'new'} local={speechPack.local} disabled={busy} onError={setError}
                 onText={(text, previous) => {
                   // This callback captures the draft at microphone start. Manual edits win.
                   const draft = (speech: string) => [message, speech].filter(Boolean).join(' ').slice(0, 1500);
@@ -811,6 +812,7 @@ export default function Home() {
               {user
                 ? 'Simulated orders \u00b7 Review your cart before confirming.'
                 : 'Start as a guest or sign in to save your chats.'}
+              {speechPack.control}
             </small>
           </footer>
         </section>

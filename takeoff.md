@@ -267,3 +267,7 @@ Why: A restaurant name match surfaced unrelated desserts. Live tests now return 
 ## D-065 | 2026-12-24 11:55 IST | Owner | Accepted
 Decision: Configure Gemini as a sensitive production setting in the owner?s Vercel project and redeploy. Keep the value out of logs and source.
 Why: Enable deployed model-backed chat. No new live evaluation authorized.
+
+## D-066 | 2026-12-24 12:03 IST | Codex | Proposed
+Decision: Request five speech alternatives and use Indian English food vocabulary hints with the optional local pack. Prefer a similar dish hypothesis only when surrounding words match.
+Why: The microphone trial produced dose for dosa. Chrome reported phrases-not-supported for remote recognition. Avoid forcing a model download or sending locally recognized speech to a remote fallback.

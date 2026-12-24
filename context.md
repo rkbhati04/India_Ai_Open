@@ -1,11 +1,12 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-24 11:55 IST by Codex
+**Last updated:** 2026-12-24 12:03 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Deployed recognition changes to Vercel and refreshed local 3111. Chrome offers an optional Indian English speech pack. Native configuration plus simulated final alternatives passed on both sites. Build, 67 backend, 54 Genie, 6 browser tests and smoke passed. Physical pack install, voice accuracy and playback not tested.
 - Local preview and production verified both "Order dose under 200" and "order dosa under 200". Bengaluru correctly returned zero dishes, Hyderabad three affordable dosas, both guest carts empty. Genie build, 54 tests, 5 browser tests passed.
 - README, architecture and competition checklist updated. Verified relative links, report metrics and fenced blocks. Physical dictation produced a single draft, with dose for dosa. Corrected on dish lookup.
 - Vercel Hobby https://twiggy-genie-ochre-mu.vercel.app includes dictation fix. Render configured. Owner authorized production secret configuration. Sensitive variable added, presence verified, deployment ready. No live inference check. Staging under %TEMP%/twiggy-deploy-20261224/twiggy-genie.
@@ -38,7 +39,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Improve microphone recognition with food vocabulary and recognition alternatives. Confirm speaker playback, original organizer brief and Dec 25 commit history. No new Gemini evaluation without approval.
+Retest a spoken dosa order and playback, then verify production inference with approval. Confirm speaker playback, original organizer brief and Dec 25 commit history. No new Gemini evaluation without approval.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.

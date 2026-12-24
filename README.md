@@ -184,7 +184,9 @@ Clients that only support OAuth are not supported.
 
 Try "I want to eat some healthy dish", then "something steamed". Genie explains that the catalog lacks nutrition facts. Try "mujhe do masala dosa chahiye", "option 1 add kar do", "isko ek kar do" and "review dikhao". Check the preview before sending "yes". Only use these commands with a test account.
 
-Browser speech input is optional. Check the draft before sending it. Depending on the browser, [speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) may process audio remotely. A microphone trial exposed repeated fragments. The fix passed simulated partial-result, manual-edit and late-event checks on the deployed site. Physical retesting and speaker playback remain open.
+Browser speech input is optional. In supported browsers, select **Download Indian English for offline dictation** below the message box to install the browser's speech pack. With the pack available, Genie requests local recognition with dish-name hints. Other browsers may [process audio remotely](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) after consent. Offline dictation still needs a network connection to send the order.
+
+Genie asks for up to five interpretations of the audio. For a final result it can prefer a close dish-name alternative when the rest of the words match. A browser may return only one result. Review the editable draft before sending. Tests simulate speech events, including repeated partial results and changed prices. Physical recognition accuracy and speaker playback still need verification.
 
 ## AI usage log
 

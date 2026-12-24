@@ -7,6 +7,56 @@ import { origin } from './fixture.mjs';
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
 
+test('dictation supplies food hints and preserves spoken constraints across alternatives', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.addInitScript(() => {
+      window.SpeechRecognitionPhrase = class {
+        constructor(phrase, boost) { Object.assign(this, { phrase, boost }); }
+      };
+      window.SpeechRecognition = class {
+        static async available() { return 'downloadable'; }
+        static async install({ langs }) { return langs[0] === 'en-IN'; }
+        phrases = [];
+        start() { window.rec = this; }
+        abort() {}
+      };
+    });
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'Download Indian English for offline dictation' }).click();
+    await page.getByLabel('Dictate message').click();
+    assert.deepEqual(await page.evaluate(() => [
+      window.rec.lang, window.rec.maxAlternatives, window.rec.processLocally,
+      window.rec.phrases.some(p => p.phrase === 'dosa' && p.boost > 0),
+    ]), ['en-IN', 5, true, true]);
+    await page.evaluate(() => {
+      const old = window.rec;
+      old.onerror({ error: 'phrases-not-supported' });
+      old.onend();
+    });
+    assert.equal(await page.evaluate(() => window.rec.phrases.length), 0);
+    assert.equal(await page.evaluate(() => window.rec.processLocally), true);
+    const emit = (alternatives, final = true) => page.evaluate(({ alternatives, final }) => {
+      const result = alternatives.map(([transcript, confidence]) => ({ transcript, confidence }));
+      result.isFinal = final;
+      window.rec.onresult({ results: [result] });
+    }, { alternatives, final });
+    const input = page.getByLabel('Message Genie');
+    const top = ['Order dose under 200', 0.87];
+    const dish = ['Order dosa under 200', 0.83];
+    await emit([top, dish], false);
+    assert.equal(await input.inputValue(), top[0]);
+    await emit([top, ['Order dosa under 300', 0.86], ['Order dosa under 200', 0.32]]);
+    assert.equal(await input.inputValue(), top[0]);
+    await emit([top, dish]);
+    assert.equal(await input.inputValue(), dish[0]);
+    await emit([['No peanuts', 0.8], ['Add paneer', 0.79]]);
+    assert.equal(await input.inputValue(), 'No peanuts');
+    assert.equal(await page.locator('.bubble').count(), 0);
+  } finally { await browser.close(); }
+});
+
 test('desktop and mobile checkout in an isolated session', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
