@@ -259,3 +259,7 @@ Why: Independent deployment keeps the dataset and local secrets out of uploads. 
 ## D-063 | 2026-12-24 11:46 IST | Codex | Proposed
 Decision: Treat each recognition event as the current session transcript and preserve the draft present at microphone start. Ignore late callbacks and protect manual edits.
 Why: Physical testing exposed repeated partial results in the composer. A deployed Chrome simulation now shows one corrected draft.
+
+## D-064 | 2026-12-24 11:52 IST | Codex | Proposed
+Decision: Separate trailing price limits from direct dish names and apply the total to the requested quantity. Interpret dose as dosa only in a dish lookup and disclose the correction.
+Why: A restaurant name match surfaced unrelated desserts. Live tests now return no Bengaluru match under INR 200 and three Hyderabad dosas without a cart write.

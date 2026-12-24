@@ -20,7 +20,10 @@ function correct(query: string, choices: Choice[]) {
 
 export function dishRequest(message: string, choices: Choice[]) {
   const text = message.toLowerCase().trim().replace(/[.!]+$/, '').replace(/\s+/g, ' ');
-  const order = text.match(/^(?:please )?(?:order|bring me|get me|i(?:'d like| want)(?: to order| to eat)?|can i (?:get|have)) (?:me )?(.{1,90}?)(?: please)?$/);
+  // rememberRestrictions reads the original message before dish extraction.
+  // Only strip a trailing money limit. Keep time, exclusions and venues intact.
+  const food = text.replace(/ (?:under|below|within|up to|at most) (?:rs\.? *|inr *|\u20b9 *)?[1-9]\d*(?:,\d{3})*(?: rupees)?(?: please)?$/, '');
+  const order = food.match(/^(?:please )?(?:order|bring me|get me|i(?:'d like| want)(?: to order| to eat)?|can i (?:get|have)) (?:me )?(.{1,90}?)(?: please)?$/);
   if (!order || /\b(under|without|with|from|below|within|over|status|history|again|and|or|less|more|except|avoid|allergic|budget|no|not|only|just|instead|healthy|light|something|anything|option|item|it|this|that|cancel|checkout|previous|same|usual)\b/.test(order[1])) return;
   const parts = order[1].replace(/^(?:an?|some) /, '').split(' ');
   const start = number(parts[0]), end = number(parts.at(-1)!);
@@ -35,7 +38,8 @@ export function dishRequest(message: string, choices: Choice[]) {
   if (spicy) parts.shift();
   const raw = parts.join(' ').replace(/(samosa|biryani|salad|dosa)s$/, '$1');
   if (!/^[a-z][a-z -]{0,78}$/.test(raw) || /\bfor\b/.test(raw)) return;
-  const query = correct(raw, choices);
+  // A speech recognition substitution in a dish request, never a cart command.
+  const query = correct(raw.replace(/\bdose$/, 'dosa'), choices);
   return { query, quantity, spicy, corrected: query !== raw };
 }
 

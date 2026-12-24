@@ -1,12 +1,13 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-24 11:49 IST by Codex
+**Last updated:** 2026-12-24 11:52 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
-- README, architecture and competition checklist updated. Verified relative links, report metrics and fenced blocks. Physical dictation now showed one draft but heard dose for dosa. Browser returned desserts from Dosa Junction for a budgeted dish request.
+- Local preview and production verified both "Order dose under 200" and "order dosa under 200". Bengaluru correctly returned zero dishes, Hyderabad three affordable dosas, both guest carts empty. Genie build, 54 tests, 5 browser tests passed.
+- README, architecture and competition checklist updated. Verified relative links, report metrics and fenced blocks. Physical dictation produced a single draft, with dose for dosa. Corrected on dish lookup.
 - Vercel Hobby https://twiggy-genie-ochre-mu.vercel.app includes dictation fix. Render configured. Automatic approval review rejected exporting the key without explicit approval. No Gemini production key configured by Codex. Staging under %TEMP%/twiggy-deploy-20261224/twiggy-genie.
 - Render recovered from 429/502. Fresh mobile Chrome guest checkout, tracking, chats and history passed via Vercel. Neon verified a 4-turn conversation with order. MCP listed eight tools and view_cart worked. Local voice preview 127.0.0.1:3111 (Twiggy 3110).
 - GitHub public confirmed. Clean 4f751b1 source archive npm ci and build passed. Official zip seeded twice on disposable PostgreSQL 18 (120/3000). Targeted git log scan found no matching credentials.
@@ -17,7 +18,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Reproduced a post-search 503 as chat 502. Single validated searches now skip the second generation, even for no matches. Both builds, 67 backend and 54 Genie tests, local smoke and offline 36/40 (0 violations) passed. An initial test fixture hit 429 and polluted prompt counts, corrected by reusing its account. Live score unchanged.
 - Both builds, 67 backend tests, smoke including eight injection venues, 54 Genie tests, 5 Chrome tests and MiniLM check passed. Paced Gemini 28/40, 92 requests, no quota stop. Final offline 36/40 including the three egg conflicts. Zero recorded violations in either run. Historical baseline only.
 - Closed-restaurant database race fixed. PostgreSQL rechecks the restaurant row under FOR SHARE before persisting additions, preview or confirmation. Tested closure after startup, including updates and rollback. 67 backend tests and isolated PostgreSQL replay passed.
-- Dictation revisions now replace interim text. Genie build, 54 tests and 5 browser tests passed. Deployed desktop Chrome simulated revisions, manual edits and late events passed. Physical microphone picked up repeated fragments before fix. Awaiting physical retest and speaker feedback.
+- Dictation revisions now replace interim text. Genie build, 54 tests and 5 browser tests passed. Deployed desktop Chrome simulated revisions, manual edits and late events passed. Physical microphone picked up repeated fragments before fix. Single physical draft verified. Speaker feedback pending.
 - Browser streams NDJSON tool progress, validated final replies and session-scoped SSE order events. No token streaming.
 - Owner-scoped preferences, delivered-order suggestions and optional MiniLM retrieval tested with PGlite/pgvector. No shared vector migration.
 - Same-restaurant active orders prompt at checkout. Only PLACED orders can receive additions after an explicit choice and fresh review. Tested identity, closed/accepted/cancelled races and injection exclusion.
@@ -37,7 +38,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Deadline: 2026-12-25 evening.
 
 ## Next action
-Fix the observed budgeted dosa search in genie/server/conversation/intent.ts and agent.ts. Confirm production key approval, speaker playback and original brief. No live evaluation without approval.
+Await explicit authorization before configuring the Vercel Gemini secret. Confirm speaker playback, original organizer brief and Dec 25 commit history. No new Gemini evaluation without approval.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.
@@ -52,7 +53,7 @@ No unfinished local function. Approval and placement use trusted commerce state.
 - `confirmation_id` does not prove the user said yes; Genie's host must gate `place_order`.
 
 ## Open questions for the owner
-None currently.
+Vercel key approval, physical speaker result and original organizer brief.
 
 ## Commands
 - Optional live API check (consumes quota): npm.cmd --prefix genie run check:gemini

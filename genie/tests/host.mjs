@@ -323,6 +323,13 @@ test('plain order requests look up dishes without Gemini or premature checkout',
   const dosa = await turn(h, samosa, 'Order a dosa');
   assert.ok(dosa.recommendations.length);
   assert.ok(dosa.recommendations.every(d => /dosa/i.test(d.name)));
+  for (const message of ['order dosa under 200', 'Order dose under 200']) {
+    const capped = await turn(h, null, message);
+    assert.deepEqual(capped.recommendations, []);
+    assert.equal(capped.trace.at(-1).input.query, 'dosa');
+    assert.equal(capped.trace.at(-1).input.max_price, 200);
+    assert.match(capped.reply, /No matches for "dosa".*\u20b9200/);
+  }
   const meal = await turn(h, null, 'Get me a light Jain lunch');
   assert.ok(meal.recommendations.length);
   assert.equal(meal.trace.at(-1).input.constraints.diet, 'jain');
@@ -396,6 +403,12 @@ test('a request for Sweet Corner item 23 never silently replaces Desi Cafe item 
 
 test('Hyderabad paneer refinement, spelling, quantity and numbered checkout use the displayed list', async () => {
   const h = await user('veg', 'Hyderabad');
+  const affordable = await turn(h, null, 'Order dose under \u20b9200');
+  assert.ok(affordable.recommendations.length);
+  assert.ok(affordable.recommendations.every(d => /dosa/i.test(d.name) && d.price <= 200));
+  assert.match(affordable.reply, /I understood that as "dosa"/);
+  const pair = await turn(h, null, 'Order two dosas below Rs. 300');
+  assert.deepEqual(pair.recommendations, []);
   const before = prompts.length;
   const spicy = await turn(h, null, 'order spicy paneer');
   assert.equal(spicy.trace[0].input.query, 'paneer');

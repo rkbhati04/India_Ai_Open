@@ -405,12 +405,20 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         const rank = (name: string) => Number(/\b(salad|idli|soup|poha|upma|dhokla)\b/i.test(name));
         matches.sort((a, b) => rank(b.name) - rank(a.name));
       }
-      state.recommendations = diverse(matches.filter(d => !dish || d.name.toLowerCase().includes(dish)), 8);
+      const cap = state.constraints.max_total;
+      state.recommendations = diverse(matches.filter(d =>
+        (!dish || d.name.toLowerCase().includes(dish)) &&
+        (cap === undefined || d.price * (request?.quantity ?? 1) <= cap)), 8);
       if (!state.recommendations.length) {
         if (meal) return finish('No open restaurants match your meal preferences right now.');
         if (request?.spicy) {
           state.clarification = { kind: 'spice', query: request.query, servings: request.quantity, spicy: false };
           return finish('I found no spicy ' + dish + ' within your preferences. Would you like to search for ' + dish + ' without a spice minimum?');
+        }
+        if (cap !== undefined && request) {
+          const correction = request.corrected ? 'I understood that as "' + dish + '". ' : '';
+          return finish(correction + 'No matches for "' + query + '" within your \u20b9' + cap +
+            ' budget and preferences at open restaurants. Would you like a different dish within that budget?');
         }
         return finish('No matches for "' + query + '" at open restaurants with your preferences. Try Browse menu to see available options.');
       }
