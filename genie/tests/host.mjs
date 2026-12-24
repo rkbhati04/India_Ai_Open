@@ -531,7 +531,7 @@ test('menu follow-ups use live cart at checkout, disarm approval and preserve ex
   const menu = await turn(h, null, 'Show menu R019');
   const rice = menu.recommendations.filter(d => d.name === 'Schezwan Fried Rice');
   assert.deepEqual(rice.map(d => d.dish_id).sort(), ['D0452', 'D0453', 'D0455']);
-  assert.ok(rice.every(d => d.rating && d.spice_level));
+  assert.ok(rice.every(d => d.spice_level && !('rating' in d)));
   const added = await turn(h, menu, 'Add D0455');
   const cart = async () => (await fetch(origin + '/api/cart', { headers: h })).json();
   const before = await cart();

@@ -1,12 +1,12 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-24 19:44 IST by Codex
+**Last updated:** 2026-12-24 20:00 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
-- Local only. Gemini proposes read-only follow-ups in genie/server/conversation/followup.ts. Checkout questions cancel approval before cart menu lookup. Same-name dishes share one card with original option numbers. Cart names and dish ratings come from MCP. Speech pack moved to Genie preferences with browser fallback after consent. Both builds, 67 backend, 55 Genie, 7 Chrome tests and smoke passed. Gemini and audio simulated.
+- Local only. Gemini proposes read-only follow-ups in genie/server/conversation/followup.ts. Checkout questions cancel approval before cart menu lookup. Each dish retains its own original card, price and ETA. Cart names come from MCP. No dish rating added. Speech pack moved to Genie preferences with browser fallback after consent. Both builds, 67 backend, 55 Genie, 7 Chrome tests and smoke passed. Gemini and audio simulated.
 - Requested free UptimeRobot checks every five minutes for https://india-ai-open.onrender.com/health and https://twiggy-genie-ochre-mu.vercel.app/api/health. Both returned HTTP 200 JSON and both setup emails arrived. Await owner activation and dashboard verification. No database probe configured.
 - Deployed personalized discovery. Local and public guest tests with sweet, spicy and general requests in one chat each gave five options from five venues. Three spicy dishes returned three venues. No cart change. Disposable PostgreSQL test verified delivered favorites, budget and account isolation. Both builds, 67 backend, 54 Genie, 6 browser tests and smoke passed.
 - Reviewed organizer and live UI screenshots. Local MCP with veg Bengaluru, INR 500, no allergens returned 18 restaurants, before reranking all five leading dishes came from Biryani Express 31. Spicy returned 13 restaurants. Tikka and chai returned none. Original live tool arguments unknown.
@@ -44,7 +44,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Internal target 25 Dec. Organizer closes 27 Dec 2026 at 23:59 IST. Links lock on submission. Keep live through 31 Jan 2027.
 
 ## Next action
-Deploy src/server/tools.ts on Render and the latest Genie build on Vercel. Verify the Royal Co 19 menu during checkout. Then confirm both monitors are active after owner activation. Verify returning-user personalization on a deployed account after delivery. Verify fifth commit day and physical speech. No new Gemini evaluation without approval.
+Deploy the updated Twiggy and Genie builds to Render and Vercel. Verify the Royal Co 19 menu during checkout. Then confirm both monitors are active after owner activation. Verify returning-user personalization on a deployed account after delivery. Verify fifth commit day and physical speech. No new Gemini evaluation without approval.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.

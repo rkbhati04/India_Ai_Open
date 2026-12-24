@@ -640,7 +640,7 @@ summary {
   gap: 13px;
   margin: 14px 0;
 }
-.dishGroup {
+.dish {
   border-radius: 16px;
   background: white;
   border: 1px solid var(--line);
@@ -648,15 +648,12 @@ summary {
   display: flex;
   flex-direction: column;
 }
-.dishGroup img {
+.dish img {
   width: 100%;
   height: 145px;
   object-fit: cover;
 }
-.dishGroup > div:first-of-type { padding-bottom: 0; flex: none; }
-.dishGroup > div.dish { padding-top: 6px; }
-.dish + .dish { border-top: 1px solid var(--line); }
-.dishGroup > div {
+.dish > div {
   padding: 15px;
   display: flex;
   flex-direction: column;
@@ -968,10 +965,10 @@ input[type='checkbox'] {
   .results {
     gap: 8px;
   }
-  .dishGroup img {
+  .dish img {
     height: 108px;
   }
-  .dishGroup > div {
+  .dish > div {
     padding: 10px;
   }
   .dish button {

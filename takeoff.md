@@ -287,3 +287,7 @@ Why: Detect service outages and reduce Render idle spin-down without invoking Ge
 ## D-070 | 2026-12-24 19:44 IST | Owner | Accepted
 Decision: Use model interpretation for conversational follow-ups, then ground the action in user-specific memory and authenticated tools. Keep approval and edits under host control. Group same-name dishes per venue and make offline dictation optional in preferences.
 Why: Checkout intercepted a menu question, distinct Royal Co 19 items looked identical and a failed speech pack download obscured browser dictation. A new checkout review is required after browsing.
+
+## D-071 | 2026-12-24 20:00 IST | Owner | Accepted
+Decision: Replace only the dish grouping part of D-070. Keep separate cards in catalog result order with the original fields.
+Why: The owner wants the supplied entries displayed as provided. Chrome verified the three Royal Co 19 prices and delivery times and the 46-minute selection.

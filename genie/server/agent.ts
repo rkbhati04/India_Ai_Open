@@ -29,7 +29,7 @@ const search = z.strictObject({
 const menu = z.strictObject({ ...filters, restaurant_id: z.string().regex(/^R\d{3}$/) });
 const tracking = z.strictObject({ order_id: z.string().regex(/^ORD_[a-fA-F0-9-]{8,36}$/) });
 
-const dish = z.object({ rating: z.number().optional(), dish_id: z.string(), name: z.string(), price: z.number() });
+const dish = z.object({ dish_id: z.string(), name: z.string(), price: z.number() });
 const searchOutput = z.object({
   restaurants: z.array(z.object({
     restaurant_id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(),
@@ -69,7 +69,7 @@ function readTools(client: Client, trace: Trace, signal: AbortSignal, state: Mem
       for (const group of groups) {
         for (const d of group.dishes) {
           if (d.eta_mins <= (state.constraints.max_eta_mins ?? Infinity)) {
-            choices.push({ dish_id: d.dish_id, price: d.price, rating: d.rating, name: d.name, spice_level: d.spice_level,
+            choices.push({ dish_id: d.dish_id, price: d.price, name: d.name, spice_level: d.spice_level,
               eta_mins: d.eta_mins, restaurant_id: group.restaurant_id, restaurant: group.name });
           }
         }
@@ -430,7 +430,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       }
       const matches = groups.flatMap(r => r.dishes.map(d => ({
         dish_id: d.dish_id, name: d.name, restaurant: r.name, restaurant_id: r.restaurant_id,
-        price: d.price, rating: d.rating, eta_mins: d.eta_mins, spice_level: d.spice_level,
+        price: d.price, eta_mins: d.eta_mins, spice_level: d.spice_level,
       })));
       const past = discovery ? favorites(await session.orders().catch(() => [])) : [];
       // Search returns only the top five dishes per venue. Recover lower-rated
@@ -446,7 +446,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         const group = menuGroup(menuOutput.parse(menu.structuredContent));
         for (const d of group.dishes) {
           if (missing.some(([id, item]) => id === d.dish_id && item.venue === restaurant_id)) {
-            matches.push({ ...d, rating: d.rating, restaurant_id, restaurant: group.name });
+            matches.push({ ...d, restaurant_id, restaurant: group.name });
           }
         }
       }

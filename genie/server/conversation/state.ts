@@ -14,7 +14,7 @@ const pending = z.discriminatedUnion('type', [
 ]);
 const recommendation = z.object({
   dish_id: id, restaurant_id: restaurant, restaurant: z.string(), name: z.string(),
-  price: z.number(), rating: z.number().optional(), spice_level: z.number().optional(), eta_mins: z.number().optional(),
+  price: z.number(), spice_level: z.number().optional(), eta_mins: z.number().optional(),
 });
 const diets = ['jain', 'veg', 'eggetarian', 'nonveg'] as const;
 const constraints = z.object({

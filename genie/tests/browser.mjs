@@ -212,9 +212,9 @@ test('older menu choice asks before switching restaurants', async () => {
     await click('See nearby restaurants');
     await page.locator('.directory button').filter({ hasText: 'Sweet Corner 85' }).click();
     const sweet = page.locator('.results').first();
-    await sweet.locator('.dish[data-option="23"]').waitFor();
+    await sweet.locator('.dish').nth(22).waitFor();
     await page.locator('.directory button').filter({ hasText: 'Desi Cafe 55' }).click();
-    await page.locator('.results').nth(1).locator('.dish[data-option="17"]').getByRole('button').click();
+    await page.locator('.results').nth(1).locator('.dish').nth(16).getByRole('button').click();
     await page.locator('.item').filter({ hasText: 'Fruit Custard' }).waitFor();
     await type('add 23th item( idli sambar (combo))');
     await page.getByText('Replace cart', { exact: true }).waitFor();
@@ -223,7 +223,7 @@ test('older menu choice asks before switching restaurants', async () => {
     await page.screenshot({ path: join(tmpdir(), 'twiggy-switch.png') });
     await click('Keep my cart');
     await page.getByText(/Kept your current cart/).waitFor();
-    await sweet.locator('.dish[data-option="23"]').getByRole('button').click();
+    await sweet.locator('.dish').nth(22).getByRole('button').click();
     await click('Replace cart');
     await page.locator('.item').filter({ hasText: 'Idli Sambar' }).waitFor();
     assert.equal(await page.locator('.item').count(), 1);
@@ -272,7 +272,7 @@ test('dictation creates a draft and read-aloud uses the visible chat reply', asy
   } finally { await browser.close(); }
 });
 
-test('one Royal Co rice card preserves three options and checkout menu context', async () => {
+test('three Royal Co rice cards preserve catalog entries and checkout menu context', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -283,19 +283,22 @@ test('one Royal Co rice card preserves three options and checkout menu context',
     };
     await page.goto(origin, { waitUntil: 'networkidle' });
     await send('Show menu R019');
-    const group = page.locator('.dishGroup').filter({ has: page.getByText('Schezwan Fried Rice', { exact: true }) });
-    await group.first().waitFor();
-    assert.equal(await group.count(), 1);
-    assert.equal(await group.locator('.dish').count(), 3);
-    const choice = group.locator('.dish').filter({ hasText: '46 min' });
-    assert.match(await choice.innerText(), /Spice 5\/5.*4.5\/5 stars/);
+    const cards = page.locator('.dish').filter({ has: page.getByText(/^\d+\. Schezwan Fried Rice$/) });
+    await cards.first().waitFor();
+    assert.equal(await cards.count(), 3);
+    const rows = await cards.allInnerTexts();
+    for (const [minutes, price] of [[41, 286], [46, 286], [56, 228]]) {
+      assert.ok(rows.some(row => row.includes(minutes + ' min') && row.includes('\u20b9' + price)));
+    }
+    assert.doesNotMatch(rows.join(' '), /Spice|stars|Option/);
+    const choice = cards.filter({ hasText: '46 min' });
     await choice.getByRole('button').click();
     await page.locator('.answer').filter({ hasText: /46 minutes/ }).waitFor();
     await send('checkout');
     await page.locator('.review').filter({ hasText: 'Royal Co 19' }).waitFor();
     await send('okay show the menu for this restro');
     await page.getByText(/Checkout paused/).waitFor();
-    assert.equal(await group.count(), 2);
+    assert.equal(await cards.count(), 6);
     assert.equal(await page.locator('.review').count(), 0);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   } finally {
