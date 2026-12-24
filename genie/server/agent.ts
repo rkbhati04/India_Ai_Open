@@ -355,7 +355,10 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     const style = /^(?:a |some )?(?:salad|salads)$/.test(vague) ? 'salad'
       : /^(?:something )?steamed$/.test(vague) ? 'idli' : undefined;
     const healthy = style && clarifyHealthy;
-    const request = dishRequest(healthy ? 'order ' + style : refinement, displayed);
+    // Meal times and diets are not dish names. Only handle complete, simple
+    // requests here so a named cuisine, venue or extra filter is never lost.
+    const meal = /^(?:please )?(?:(?:get me|bring me|order|suggest|recommend|find|i want|show me) )?(?:a |some )?(?:(?:light|jain|veg|vegetarian|eggetarian|nonveg) ){1,2}(?:breakfast|lunch|dinner|meal)(?: please)?$/.test(vague);
+    const request = meal ? undefined : dishRequest(healthy ? 'order ' + style : refinement, displayed);
     const dish = request?.query;
     // Explain an explicit ingredient conflict before a model can silently
     // broaden a search. The commerce service still checks every dish by ID.
@@ -375,14 +378,14 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       state.clarification = { kind: 'servings', query: request.query, servings: 1, spicy: request.spicy };
       return finish('The serving count is unclear. How many servings would you like?');
     }
-    if (browse || dish) {
+    if (browse || dish || meal) {
       const query = dish || browse?.[1];
       const args = { ...lookup({ query, min_spice: request?.spicy ? 3 : undefined }, state), open_only: true, limit: 50 };
       const result = await client.callTool({ name: 'search_restaurants', arguments: args });
       trace.push({ tool: 'search_restaurants', input: args, ok: !result.isError });
       if (result.isError) throw new Error('Search failed');
       const groups = searchOutput.parse(result.structuredContent).restaurants;
-      if (!query) {
+      if (!query && !meal) {
         state.recommendations = [];
         const byDistance = groups.every(r => r.distance_km !== undefined);
         const restaurants = groups.map(({ dishes, ...restaurant }) => restaurant)
@@ -397,14 +400,22 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         dish_id: d.dish_id, name: d.name, restaurant: r.name, restaurant_id: r.restaurant_id,
         price: d.price, eta_mins: d.eta_mins, spice_level: d.spice_level,
       })));
+      const light = meal && /\blight\b/.test(vague);
+      if (light) {
+        const rank = (name: string) => Number(/\b(salad|idli|soup|poha|upma|dhokla)\b/i.test(name));
+        matches.sort((a, b) => rank(b.name) - rank(a.name));
+      }
       state.recommendations = diverse(matches.filter(d => !dish || d.name.toLowerCase().includes(dish)), 8);
       if (!state.recommendations.length) {
+        if (meal) return finish('No open restaurants match your meal preferences right now.');
         if (request?.spicy) {
           state.clarification = { kind: 'spice', query: request.query, servings: request.quantity, spicy: false };
           return finish('I found no spicy ' + dish + ' within your preferences. Would you like to search for ' + dish + ' without a spice minimum?');
         }
         return finish('No matches for "' + query + '" at open restaurants with your preferences. Try Browse menu to see available options.');
       }
+      if (meal) return finish((light ? 'I can’t verify portion sizes or calories. Here are options matching your food preferences.\n' : '') +
+        display(state.recommendations));
       if (request) {
         state.pending = { type: 'choice', quantity: request.quantity };
         const intro = healthy && style === 'idli' ? 'Idli is typically steamed. Please check preparation with the restaurant. ' : request.corrected ? 'I understood that as "' + dish + '". ' : '';

@@ -247,3 +247,7 @@ Why: Structured older references and constraints survived all four offline polic
 ## D-060 | 2026-12-24 00:42 IST | Owner | Accepted
 Decision: Run one paced 40-case Gemini evaluation only. Defer deployment, physical voice and submission documentation until morning.
 Why: Measure the search change against the preserved 28/40 baseline. The run completed at 35/40 with zero recorded violations.
+
+## D-061 | 2026-12-24 11:35 IST | Codex | Proposed
+Decision: Treat simple dietary meal requests as filtered search, rank common lighter dishes by name and disclose missing nutrition information.
+Why: Case 2 missed available dishes. Its exact Gemini arguments were not recorded. The local regression checks a Jain lunch without a literal meal-name filter or model request.

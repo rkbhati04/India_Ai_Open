@@ -323,6 +323,14 @@ test('plain order requests look up dishes without Gemini or premature checkout',
   const dosa = await turn(h, samosa, 'Order a dosa');
   assert.ok(dosa.recommendations.length);
   assert.ok(dosa.recommendations.every(d => /dosa/i.test(d.name)));
+  const meal = await turn(h, null, 'Get me a light Jain lunch');
+  assert.ok(meal.recommendations.length);
+  assert.equal(meal.trace.at(-1).input.constraints.diet, 'jain');
+  assert.equal(meal.trace.at(-1).input.query, undefined);
+  assert.match(meal.reply, /portion sizes/);
+  const dinner = await turn(h, null, 'Suggest a vegetarian dinner');
+  assert.ok(dinner.recommendations.length);
+  assert.equal(dinner.trace.at(-1).input.constraints.diet, 'veg');
   assert.equal(prompts.length, before);
   assert.deepEqual((await (await fetch(origin + '/api/cart', { headers: h })).json()).items, []);
 });
