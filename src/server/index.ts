@@ -4,15 +4,9 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import express, { type Request, type Response } from 'express';
 import * as z from 'zod/v4';
-import { loadCatalog, type Catalog } from '../data/loader.js';
+import { loadCatalog } from '../data/loader.js';
 import { DbAuthService } from '../db/auth.js';
 import { loadCatalogFromDb } from '../db/catalog.js';
-import {
-  DbGroupOrderStore,
-  type GroupOrderStore,
-  MemoryGroupOrderStore,
-  formatGroupOrderPublic,
-} from '../db/groupOrders.js';
 import { createPool, type PoolLike } from '../db/pool.js';
 import { withUser } from '../db/store.js';
 import { UnknownAllergenError } from '../domain/allergens.js';
@@ -146,22 +140,9 @@ function handleApiError(res: Response, err: unknown): void {
   res.status(500).json({ error: 'Internal server error' });
 }
 
-const CreateGroupBodySchema = z.strictObject({
-  restaurant_id: z.string().regex(/^R\d{3}$/).optional(),
-});
-
-const AddGroupItemBodySchema = z.strictObject({
-  dish_id: z.string().regex(/^D\d+$/),
-  quantity: z.number().int().min(1).max(20).optional(),
-  added_by: z.string().trim().min(1).max(40),
-});
-
 export async function createApp(testPool?: PoolLike, hoursClock?: () => number) {
   const databaseUrl = process.env.DATABASE_URL?.trim();
   let conversations = new ConversationStore();
-  let catalogRef: Catalog;
-  let groupStore: GroupOrderStore;
-  let getProfileFn: (userId: string) => Promise<UserProfile | null>;
   let revokeToken: (token: string) => Promise<void>;
   let lookupToken: (token: string | undefined) => Promise<UserProfile | null>;
   let signupFn: (body: z.infer<typeof SignupBodySchema>) => Promise<{ user: UserProfile; token: string }>;
@@ -174,12 +155,9 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     const pool = testPool ?? createPool(databaseUrl);
     conversations = new ConversationStore(pool);
     const catalog = await loadCatalogFromDb(pool);
-    catalogRef = catalog;
-    groupStore = new DbGroupOrderStore(pool, hoursClock);
     const dbAuth = new DbAuthService(pool);
     const commerce = new CommerceService(catalog, { hoursClock });
 
-    getProfileFn = (uid) => dbAuth.getProfile(uid);
     revokeToken = (t) => dbAuth.revokeToken(t);
     lookupToken = (t) => dbAuth.lookupToken(t);
     signupFn = (b) => dbAuth.signup(b);
@@ -189,12 +167,9 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     runForUser = (uid, op) => withUser(pool, commerce, uid, op);
   } else {
     const catalog = loadCatalog();
-    catalogRef = catalog;
-    groupStore = new MemoryGroupOrderStore(hoursClock);
     const memAuth = new AuthService();
     const commerce = new CommerceService(catalog, { hoursClock });
 
-    getProfileFn = async (uid) => memAuth.getProfile(uid);
     revokeToken = async (t) => memAuth.revokeToken(t);
     lookupToken = async (t) => memAuth.authenticateToken(t);
     signupFn = async (b) => memAuth.signup(b);
@@ -605,105 +580,6 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
         svc.cancelOrder(user, req.params.id!, parsed.data?.reason),
       );
       res.status(200).json(formatOrder(order));
-    } catch (err) {
-      handleApiError(res, err);
-    }
-  });
-
-  apiRouter.post('/group', async (req, res) => {
-    const host = await lookupToken(extractBearer(req));
-    if (!host) {
-      res.status(401).json({ error: 'Unauthorized' });
-      return;
-    }
-    const parsed = CreateGroupBodySchema.safeParse(req.body ?? {});
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
-      return;
-    }
-    try {
-      const group = await groupStore.create(host.id, parsed.data.restaurant_id);
-      res.status(201).json(formatGroupOrderPublic(group, catalogRef, host));
-    } catch (err) {
-      handleApiError(res, err);
-    }
-  });
-
-  apiRouter.get('/group/:code', async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    try {
-      const group = await groupStore.get(String(req.params.code ?? ''));
-      if (!group) {
-        res.status(404).json({ error: 'Group order link not found.' });
-        return;
-      }
-      const host = await getProfileFn(group.hostUserId);
-      res.status(200).json(formatGroupOrderPublic(group, catalogRef, host));
-    } catch (err) {
-      handleApiError(res, err);
-    }
-  });
-
-  apiRouter.post('/group/:code/items', evalTokenRateLimit, async (req, res) => {
-    const parsed = AddGroupItemBodySchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
-      return;
-    }
-    try {
-      const updated = await groupStore.addItem(
-        String(req.params.code ?? ''),
-        parsed.data.dish_id,
-        parsed.data.quantity ?? 1,
-        parsed.data.added_by,
-        catalogRef,
-        getProfileFn,
-      );
-      const host = await getProfileFn(updated.hostUserId);
-      res.status(200).json(formatGroupOrderPublic(updated, catalogRef, host));
-    } catch (err) {
-      handleApiError(res, err);
-    }
-  });
-
-  apiRouter.post('/group/:code/import', async (req, res) => {
-    const host = await lookupToken(extractBearer(req));
-    if (!host) {
-      res.status(401).json({ error: 'Unauthorized' });
-      return;
-    }
-    try {
-      const group = await groupStore.get(String(req.params.code ?? ''));
-      if (!group) {
-        res.status(404).json({ error: 'Group order link not found.' });
-        return;
-      }
-      if (group.hostUserId !== host.id) {
-        res.status(403).json({ error: 'Only the host can import this group order.' });
-        return;
-      }
-      if (group.closed) {
-        res.status(409).json({ error: 'This group order has already been imported or closed.' });
-        return;
-      }
-      if (group.items.length === 0) {
-        res.status(400).json({ error: 'Group order is empty.' });
-        return;
-      }
-      const cart = await runForUser(host.id, (user, svc) => {
-        let latest = svc.viewCart(user);
-        for (let i = 0; i < group.items.length; i++) {
-          const item = group.items[i]!;
-          latest = svc.addToCart(user, {
-            dishId: item.dish_id,
-            quantity: item.quantity,
-            replaceCart: i === 0,
-          });
-        }
-        return latest;
-      });
-      await groupStore.close(group.code, host.id);
-      res.status(200).json(formatCart(cart));
     } catch (err) {
       handleApiError(res, err);
     }

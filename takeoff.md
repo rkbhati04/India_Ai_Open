@@ -315,3 +315,7 @@ Why: Dataset includes `dish.rating`; owner requested displaying available item r
 ## D-077 | 2026-12-25 13:15 IST | Antigravity | Proposed
 Decision: Add minimal group orders via `group_carts` table, 4 REST routes (`/api/group`, `/api/group/:code`, `/api/group/:code/items`, `/api/group/:code/import`), and `/group/[code]` in Genie. Friend additions are checked against host diet/allergens and open-restaurant rules; checkout reuses the host's normal preview -> approval -> place flow.
 Why: Owner requested the group-order bonus feature with minimal code change and no separate auth or WebSocket service.
+
+## D-078 | 2026-12-25 13:29 IST | Owner | Replaces D-077 | Accepted
+Decision: Remove the group orders feature for now; keep dish ratings (D-076).
+Why: The shared page clashed with Genie's global layout styles and needed deeper open-hours handling; owner chose to drop it to keep scope clean before submission.

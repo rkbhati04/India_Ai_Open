@@ -18,13 +18,3 @@ create table if not exists conversations (
   updated_at timestamptz not null default now()
 );
 create index if not exists conversations_recent_idx on conversations(user_id, updated_at desc, id);
-
--- Group orders (shared cart link; host imports items into normal cart for checkout)
-create table if not exists group_carts (
-  code text primary key,
-  host_user_id text not null references users(id) on delete cascade,
-  restaurant_id text,
-  items jsonb not null default '[]'::jsonb check (jsonb_typeof(items) = 'array'),
-  closed boolean not null default false,
-  expires_at timestamptz not null
-);
