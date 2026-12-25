@@ -307,3 +307,11 @@ Why: A biryani search exposed unrelated dishes because it matched a restaurant n
 ## D-075 | 2026-12-25 12:37 IST | Owner | Accepted
 Decision: Remove duplicate navigation, distinguish guest and saved accounts and enforce cart and order ownership across sign-in and sign-out.
 Why: The owner questioned account access. Password verification already existed but browser logout left the bearer token valid. No mailbox verification service was added.
+
+## D-076 | 2026-12-25 13:15 IST | Antigravity | Proposed
+Decision: Expose optional `rating` on dish items in REST and MCP `search_restaurants` and `get_menu` responses, and display `· ★ {rating}` on Genie dish cards.
+Why: Dataset includes `dish.rating`; owner requested displaying available item ratings alongside restaurant ratings.
+
+## D-077 | 2026-12-25 13:15 IST | Antigravity | Proposed
+Decision: Add minimal group orders via `group_carts` table, 4 REST routes (`/api/group`, `/api/group/:code`, `/api/group/:code/items`, `/api/group/:code/import`), and `/group/[code]` in Genie. Friend additions are checked against host diet/allergens and open-restaurant rules; checkout reuses the host's normal preview -> approval -> place flow.
+Why: Owner requested the group-order bonus feature with minimal code change and no separate auth or WebSocket service.

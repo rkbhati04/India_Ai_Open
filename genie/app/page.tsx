@@ -46,6 +46,7 @@ type Dish = {
   dish_id: string;
   name: string;
   price: number;
+  rating?: number;
   restaurant: string;
   eta_mins: number;
   spice_level: number;
@@ -688,6 +689,7 @@ export default function Home() {
                                 </strong>
                                 <small>
                                   <b className="restaurantName">{d.restaurant}</b> &middot; {d.eta_mins} min
+                                  {d.rating !== undefined && <> &middot; &#9733; {d.rating.toFixed(1)}</>}
                                 </small>
                                 <div className="row">
                                   <b>{money(d.price)}</b>

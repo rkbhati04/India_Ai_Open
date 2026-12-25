@@ -29,7 +29,7 @@ const search = z.strictObject({
 const menu = z.strictObject({ ...filters, restaurant_id: z.string().regex(/^R\d{3}$/) });
 const tracking = z.strictObject({ order_id: z.string().regex(/^ORD_[a-fA-F0-9-]{8,36}$/) });
 
-const dish = z.object({ dish_id: z.string(), name: z.string(), price: z.number() });
+const dish = z.object({ dish_id: z.string(), name: z.string(), price: z.number(), rating: z.number().optional() });
 const searchOutput = z.object({
   restaurants: z.array(z.object({
     restaurant_id: z.string(), name: z.string(), cuisine: z.string(), rating: z.number(),
@@ -78,7 +78,7 @@ function readTools(message: string, client: Client, trace: Trace, signal: AbortS
         if (menuLookup && !namesVenue(message, group.name)) continue;
         for (const d of group.dishes) {
           if (d.eta_mins <= (state.constraints.max_eta_mins ?? Infinity)) {
-            choices.push({ dish_id: d.dish_id, price: d.price, name: d.name, spice_level: d.spice_level,
+            choices.push({ dish_id: d.dish_id, price: d.price, rating: d.rating, name: d.name, spice_level: d.spice_level,
               eta_mins: d.eta_mins, restaurant_id: group.restaurant_id, restaurant: group.name });
           }
         }
@@ -445,9 +445,12 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         return { ...await finish(summary.join('\n') || 'No open restaurants match your preferences.'),
           restaurants, sort: byDistance ? 'distance' : 'eta' };
       }
-      const matches = groups.flatMap(r => r.dishes.map(d => ({
+      const matches: Array<{
+        dish_id: string; name: string; restaurant: string; restaurant_id: string;
+        price: number; rating?: number; eta_mins: number; spice_level: number;
+      }> = groups.flatMap(r => r.dishes.map(d => ({
         dish_id: d.dish_id, name: d.name, restaurant: r.name, restaurant_id: r.restaurant_id,
-        price: d.price, eta_mins: d.eta_mins, spice_level: d.spice_level,
+        price: d.price, rating: d.rating, eta_mins: d.eta_mins, spice_level: d.spice_level,
       })));
       const past = discovery ? favorites(await session.orders().catch(() => [])) : [];
       // Search returns only the top five dishes per venue. Recover lower-rated
