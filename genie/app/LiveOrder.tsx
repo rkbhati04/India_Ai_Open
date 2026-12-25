@@ -10,8 +10,13 @@ const labels: Record<string, string> = {
   CANCELLED: 'Cancelled',
 };
 
-export function LiveOrder({ id }: { id: string }) {
-  const [message, setMessage] = useState('Checking your order...');
+export function LiveOrder({ id, status }: { id: string; status?: string }) {
+  const [message, setMessage] = useState(
+    status ? labels[status] ?? 'Check My orders for updates' : 'Checking your order...',
+  );
+  useEffect(() => {
+    if (status) setMessage(labels[status] ?? 'Check My orders for updates');
+  }, [status]);
   useEffect(() => {
     const stream = new EventSource('/api/tracking?order=' + encodeURIComponent(id));
     stream.onmessage = e => {

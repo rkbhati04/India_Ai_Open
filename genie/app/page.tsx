@@ -51,9 +51,15 @@ type Dish = {
   eta_mins: number;
   spice_level: number;
 };
-type Item = { dish_id: string; name: string; quantity: number; line_total: number };
+type Item = { dish_id: string; name: string; quantity: number; price: number; line_total: number };
 type Cart = { restaurant_name?: string; items: Item[]; total: number; eta_mins: number | null };
-type Order = Cart & { order_id: string; restaurant: string; status: string };
+type Order = Cart & {
+  order_id: string;
+  restaurant: string;
+  status: string;
+  created_at?: string;
+  timeline?: { status: string; at: string }[];
+};
 type Summary = { id: string; title: string; version: number };
 type Restaurant = {
   restaurant_id: string;
@@ -81,7 +87,7 @@ type Reply = Directory & {
     preview?: Cart & { related?: { decision?: string }; address: string; expires_at: string; requires: string[]; warnings: string[] };
   };
 };
-type Panel = 'login' | 'signup' | 'preferences' | 'menu' | 'orders' | 'history' | 'cart' | 'profile';
+type Panel = 'login' | 'signup' | 'preferences' | 'menu' | 'orders' | 'track' | 'history' | 'cart' | 'profile';
 const defaults: Profile = {
   city: 'Bengaluru',
   address: 'Bengaluru City Centre',
@@ -123,6 +129,7 @@ const inr = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,
 });
 const money = (n: number) => inr.format(n);
+const dishPhoto = (name: string) => '/food/' + (photo(name) || 'thali') + '.jpg';
 
 class ApiError extends Error {
   constructor(
@@ -205,6 +212,8 @@ export default function Home() {
   const [chats, setChats] = useState<Summary[]>([]);
   const [step, setStep] = useState('');
   const [orders, setOrders] = useState<Order[]>([]);
+  const [ordersLoaded, setOrdersLoaded] = useState(false);
+  const [trackedId, setTrackedId] = useState('');
   const [active, setActive] = useState<Summary>();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [panel, setPanel] = useState<Panel>();
@@ -232,12 +241,18 @@ export default function Home() {
     setMessage('');
     open();
   }
+  function track(orderId?: string) {
+    setTrackedId(orderId ?? '');
+    open('track');
+  }
   function clear() {
     reset();
     setUser(undefined);
     setCart({ items: [], total: 0, eta_mins: null });
     setChats([]);
     setOrders([]);
+    setOrdersLoaded(false);
+    setTrackedId('');
   }
   async function refresh() {
     const [c, list] = await Promise.all([api<Cart>('cart'), api<{ conversations: Summary[] }>('chats')]);
@@ -304,15 +319,22 @@ export default function Home() {
     };
   }, [user, busy]);
   useEffect(() => {
-    if (panel !== 'orders' || !user) return;
+    if ((panel !== 'orders' && panel !== 'track') || !user) return;
     let current = true;
+    setOrdersLoaded(false);
     const load = () =>
       api<{ orders: Order[] }>('orders')
         .then((data) => {
-          if (current) setOrders(data.orders);
+          if (current) {
+            setOrders(data.orders);
+            setOrdersLoaded(true);
+          }
         })
         .catch(() => {
-          if (current) setError('Could not refresh orders.');
+          if (current) {
+            setOrdersLoaded(true);
+            setError('Could not refresh orders.');
+          }
         });
     void load();
     const timer = setInterval(load, 12000);
@@ -368,6 +390,13 @@ export default function Home() {
       await refresh();
     });
   }
+  function cancelOrder(orderId: string) {
+    if (confirm('Cancel this order?'))
+      void run(async () => {
+        await api('cancel', { id: orderId });
+        setOrders((await api<{ orders: Order[] }>('orders')).orders);
+      });
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -397,6 +426,7 @@ export default function Home() {
   }
 
   const count = cart.items.reduce((n, i) => n + i.quantity, 0);
+  const tracked = orders.find((o) => o.order_id === trackedId);
   const waiting = review?.stage === 'confirm' || review?.stage === 'extra';
   const checkoutPreview = review?.preview;
   const updating = checkoutPreview?.related?.decision === 'update';
@@ -559,6 +589,7 @@ export default function Home() {
     preferences: 'Genie preferences',
     menu: 'Browse menu',
     orders: 'My orders',
+    track: 'Track order',
     cart: 'Order summary',
     history: 'Chats',
     profile: 'Your account',
@@ -791,7 +822,7 @@ export default function Home() {
                   </div>
                 )}
                 {review?.stage === 'placed' && (
-                  <button className="link" onClick={() => open('orders')}>
+                  <button className="link" onClick={() => track(review.order_id)}>
                     Track order <ArrowRight />
                   </button>
                 )}
@@ -896,6 +927,62 @@ export default function Home() {
               </button>
             </>
           )}
+          {panel === 'track' && (
+            !tracked ? (
+              <p>
+                {ordersLoaded
+                  ? 'This order was not found. Open My orders for your order history.'
+                  : 'Loading order details…'}
+              </p>
+            ) : (
+              <div className="trackOrder">
+                {tracked.items.map((item) => (
+                  <div className="trackDish" key={item.dish_id}>
+                    <img alt="" src={dishPhoto(item.name)} />
+                    <div className="row">
+                      <strong>{item.name}</strong>
+                      <b>{money(item.line_total)}</b>
+                    </div>
+                    {item.quantity > 1 && (
+                      <small>{item.quantity} × {money(item.price)} each</small>
+                    )}
+                  </div>
+                ))}
+                <div className="trackMeta">
+                  <strong className="restaurantName">{tracked.restaurant}</strong>
+                  <small className="orderNo">Order no. {tracked.order_id}</small>
+                  <LiveOrder id={tracked.order_id} status={tracked.status} />
+                  <p>
+                    <Clock3 /> Estimated delivery in {tracked.eta_mins} min
+                  </p>
+                  <h3 className="row">
+                    Total <span>{money(tracked.total)}</span>
+                  </h3>
+                  <p>
+                    <MapPin /> {profile.address}
+                  </p>
+                  {tracked.created_at && (
+                    <small>
+                      Placed{' '}
+                      {new Date(tracked.created_at).toLocaleString('en-IN', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </small>
+                  )}
+                  {['PLACED', 'ACCEPTED'].includes(tracked.status) && (
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={() => cancelOrder(tracked.order_id)}
+                    >
+                      Cancel order
+                    </button>
+                  )}
+                </div>
+              </div>
+            )
+          )}
           {panel === 'orders' && (
             <>
               {!orders.length && <p>No orders to show yet.</p>}
@@ -913,13 +1000,7 @@ export default function Home() {
                       <button
                         className="link"
                         disabled={busy}
-                        onClick={() => {
-                          if (confirm('Cancel this order?'))
-                            void run(async () => {
-                              await api('cancel', { id: o.order_id });
-                              setOrders((await api<{ orders: Order[] }>('orders')).orders);
-                            });
-                        }}
+                        onClick={() => cancelOrder(o.order_id)}
                       >
                         Cancel order
                       </button>
