@@ -816,72 +816,204 @@ input[type='checkbox'] {
 }
 .trackOrder {
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 .trackDish {
-  display: grid;
-  gap: 8px;
+  overflow: hidden;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 2px 8px #4425060a;
 }
 .trackDish img {
-  width: 100%;
-  height: 190px;
-  object-fit: cover;
-  border-radius: 16px;
-  border: 1px solid var(--line);
   display: block;
+  width: 100%;
+  height: 176px;
+  object-fit: cover;
 }
-.trackDish .row {
+.trackDishInfo {
+  padding: 13px 16px 15px;
+}
+.trackDishInfo .row {
+  align-items: baseline;
   gap: 12px;
 }
-.trackDish strong {
+.trackDishInfo strong {
   font-size: 17px;
+  line-height: 1.35;
 }
-.trackDish b {
+.trackDishInfo b {
   color: var(--accent);
+  font-size: 16px;
   white-space: nowrap;
 }
-.trackDish small {
-  margin-top: -4px;
+.trackDishInfo small {
+  margin-top: 3px;
+  font-size: 12.5px;
 }
 .trackMeta {
   display: grid;
-  gap: 10px;
-  background: #fff7e9;
-  border: 1px solid #ebd6bb;
-  border-radius: 16px;
+  gap: 0;
   padding: 16px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 2px 8px #4425060a;
 }
-.trackMeta .restaurantName {
-  font-size: 16px;
-}
-.trackMeta .orderNo {
-  word-break: break-all;
-}
-.trackMeta .speaker {
-  font-size: 14px;
-  margin-bottom: 0;
-}
-.trackMeta p {
+.trackRestaurant {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 14px;
-  color: var(--muted);
-  margin: 0;
+  gap: 11px;
 }
-.trackMeta p svg {
-  width: 16px;
-  height: 16px;
+.trackRestaurant > div {
+  min-width: 0;
+}
+.trackIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #f8e7d4;
   color: var(--accent);
 }
-.trackMeta h3 {
+.trackIcon svg {
+  width: 19px;
+  height: 19px;
+}
+.trackMeta .restaurantName {
+  display: block;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.trackMeta .orderNo {
+  display: grid;
+  gap: 1px;
+  margin-top: 4px;
+}
+.trackMeta .orderNo span {
+  color: #9a8778;
+  font-size: 9.5px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.trackMeta .orderNo b {
+  color: #6f5f54;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.trackStatus {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid #f0d9bd;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff3e2, #fffaf1);
+}
+.trackStatus .speaker {
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.trackStatus .speaker svg {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.trackEta {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  font-size: 17px;
+  gap: 7px;
+  margin: 0;
+  padding-left: 25px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
 }
-.trackMeta .link {
-  justify-self: start;
+.trackEta svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent);
+}
+.trackDetails {
+  display: grid;
+  margin: 14px 0 0;
+}
+.trackDetails > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px dashed #e8dccd;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.trackDetails > div:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+.trackDetails dt {
+  flex: none;
+  color: var(--muted);
+}
+.trackDetails dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.trackDetails > div:first-child dd {
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.trackFooter {
+  display: grid;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #e8dccd;
+}
+.trackCancel {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid #ecc7b0;
+  border-radius: 11px;
+  background: #fffaf4;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+.trackCancel:not(:disabled):hover {
+  border-color: #dfa986;
+  background: #fff0e2;
+  color: #a63211;
+}
+.trackFooter small {
+  text-align: center;
+  font-size: 11.5px;
+}
+@media (max-width: 480px) {
+  .trackDish img {
+    height: 158px;
+  }
+  .trackMeta {
+    padding: 14px;
+  }
 }
 @media (max-height: 800px) and (min-width: 761px) {
   header {

@@ -939,45 +939,66 @@ export default function Home() {
                 {tracked.items.map((item) => (
                   <div className="trackDish" key={item.dish_id}>
                     <img alt="" src={dishPhoto(item.name)} />
-                    <div className="row">
-                      <strong>{item.name}</strong>
-                      <b>{money(item.line_total)}</b>
+                    <div className="trackDishInfo">
+                      <div className="row">
+                        <strong>{item.name}</strong>
+                        <b>{money(item.line_total)}</b>
+                      </div>
+                      {item.quantity > 1 && (
+                        <small>{item.quantity} × {money(item.price)} each</small>
+                      )}
                     </div>
-                    {item.quantity > 1 && (
-                      <small>{item.quantity} × {money(item.price)} each</small>
-                    )}
                   </div>
                 ))}
                 <div className="trackMeta">
-                  <strong className="restaurantName">{tracked.restaurant}</strong>
-                  <small className="orderNo">Order no. {tracked.order_id}</small>
-                  <LiveOrder id={tracked.order_id} status={tracked.status} />
-                  <p>
-                    <Clock3 /> Estimated delivery in {tracked.eta_mins} min
-                  </p>
-                  <h3 className="row">
-                    Total <span>{money(tracked.total)}</span>
-                  </h3>
-                  <p>
-                    <MapPin /> {profile.address}
-                  </p>
-                  {tracked.created_at && (
-                    <small>
-                      Placed{' '}
-                      {new Date(tracked.created_at).toLocaleString('en-IN', {
-                        dateStyle: 'medium',
-                        timeStyle: 'short',
-                      })}
-                    </small>
-                  )}
+                  <div className="trackRestaurant">
+                    <span className="trackIcon"><Utensils /></span>
+                    <div>
+                      <strong className="restaurantName">{tracked.restaurant}</strong>
+                      <div className="orderNo">
+                        <span>Order no.</span>
+                        <b>{tracked.order_id}</b>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="trackStatus">
+                    <LiveOrder id={tracked.order_id} status={tracked.status} />
+                    <p className="trackEta">
+                      <Timer /> Estimated delivery in {tracked.eta_mins} min
+                    </p>
+                  </div>
+                  <dl className="trackDetails">
+                    <div>
+                      <dt>Order total</dt>
+                      <dd>{money(tracked.total)}</dd>
+                    </div>
+                    <div>
+                      <dt>Deliver to</dt>
+                      <dd>{profile.address}</dd>
+                    </div>
+                    {tracked.created_at && (
+                      <div>
+                        <dt>Placed</dt>
+                        <dd>
+                          {new Date(tracked.created_at).toLocaleString('en-IN', {
+                            dateStyle: 'medium',
+                            timeStyle: 'short',
+                          })}
+                        </dd>
+                      </div>
+                    )}
+                  </dl>
                   {['PLACED', 'ACCEPTED'].includes(tracked.status) && (
-                    <button
-                      className="link"
-                      disabled={busy}
-                      onClick={() => cancelOrder(tracked.order_id)}
-                    >
-                      Cancel order
-                    </button>
+                    <div className="trackFooter">
+                      <button
+                        className="trackCancel"
+                        disabled={busy}
+                        onClick={() => cancelOrder(tracked.order_id)}
+                      >
+                        Cancel order
+                      </button>
+                      <small>You can cancel before preparation starts.</small>
+                    </div>
                   )}
                 </div>
               </div>
