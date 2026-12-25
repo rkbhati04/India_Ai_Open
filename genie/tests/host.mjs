@@ -526,6 +526,22 @@ test('a named allergen conflict explains why before proposing any substitute', a
   assert.deepEqual((await (await fetch(origin + '/api/cart', { headers: h })).json()).items, []);
 });
 
+test('add one more waits for a cart selection before writing', async () => {
+  const h = await user('veg');
+  const menu = await turn(h, null, 'Show menu R019');
+  const first = await turn(h, menu, 'Add D0455');
+  const both = await turn(h, first, 'Add D0452');
+  const cart = async () => (await fetch(origin + '/api/cart', { headers: h })).json();
+  const before = await cart();
+  const ask = await turn(h, both, 'add one more');
+  assert.match(ask.reply, /Which dish should I add one more of\?/);
+  assert.deepEqual(ask.trace.map(t => t.tool), ['view_cart']);
+  assert.deepEqual(await cart(), before);
+  await turn(h, ask, 'second');
+  const quantities = Object.fromEntries((await cart()).items.map(i => [i.dish_id, i.quantity]));
+  assert.deepEqual(quantities, { D0452: 1, D0455: 2 });
+});
+
 test('menu follow-ups use live cart at checkout, disarm approval and preserve exact dish choices', async () => {
   const h = await user('veg');
   const menu = await turn(h, null, 'Show menu R019');

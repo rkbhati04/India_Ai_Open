@@ -38,8 +38,12 @@ function pick<T extends Item>(items: readonly T[], text: string, last?: string):
   return partial.length === 1 ? partial[0] : undefined;
 }
 
-function key(cart: Cart) {
-  return JSON.stringify([cart.restaurant_id, cart.items.map(i => [i.dish_id, i.quantity, i.price])]);
+// Cart reads may return rows in a different order from the preceding edit.
+function orderedItems(cart: Cart) {
+  return [...cart.items].sort((a, b) => a.dish_id.localeCompare(b.dish_id));
+}
+export function cartKey(cart: Cart, constraints?: unknown) {
+  return JSON.stringify([cart.restaurant_id, orderedItems(cart).map(i => [i.dish_id, i.quantity, i.price]), constraints]);
 }
 function ask(question: string, pending?: Pending): Resolution {
   return pending ? { kind: 'ask', question, pending } : { kind: 'ask', question };
@@ -88,7 +92,7 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
   const lists = [recommendations, ...earlier];
   if (pending?.type === 'switch' && !message.includes('?') && /^(yes|yes,? switch( restaurants?)?|switch restaurants?|yes,? replace (my |the )?cart)$/.test(text)) {
     const choice = lists.flat().find(d => d.dish_id === pending.dish_id && d.restaurant_id === pending.restaurant_id);
-    if (!choice || key(cart) !== pending.cartKey) return ask('Your cart or options changed. Which dish should I add?');
+    if (!choice || cartKey(cart) !== pending.cartKey) return ask('Your cart or options changed. Which dish should I add?');
     return edit(choice.dish_id, pending.quantity, { replace_cart: true });
   }
 
@@ -103,20 +107,27 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
       return ask('Your cart has ' + contents + (source ? ' from ' + source : '') + ' (\u20b9' + total +
         '). Only one restaurant is allowed per order. Replace the entire cart with ' + quantity + ' x ' +
         choice.name + ' from ' + (choice.restaurant ?? choice.restaurant_id) + ' (\u20b9' + choice.price * quantity + ')?', {
-        type: 'switch', dish_id: choice.dish_id, restaurant_id: choice.restaurant_id, quantity, cartKey: key(cart),
+        type: 'switch', dish_id: choice.dish_id, restaurant_id: choice.restaurant_id, quantity, cartKey: cartKey(cart),
       });
     }
     const existing = cart.items.find(item => item.dish_id === choice.dish_id);
     return edit(choice.dish_id, quantity + (existing?.quantity ?? 0));
   }
-  function change(ref: string, target: Extract<Pending, { type: 'target' }>): Resolution {
+  function change(ref: string, target: Extract<Pending, { type: 'target' }>, items = cart.items): Resolution {
     if (!cart.items.length) return ask('Your cart is empty. What would you like to add?');
     const { action, quantity } = target;
     if (!Number.isSafeInteger(quantity) || quantity < 0 || (quantity === 0 && action !== 'remove' && action !== 'set')) {
       return ask('What final quantity would you like?');
     }
-    const item = pick(cart.items, ref, lastDishId);
-    if (!item) return ask('Your cart contains ' + cart.items.map(i => i.name).join(', ') + '. Which item should I change?', target);
+    const item = pick(items, ref, action === 'increase' && !ref ? undefined : lastDishId);
+    if (!item) {
+      const choices = orderedItems(cart).map((i, index) =>
+        (index + 1) + '. ' + i.name + ' (\u20b9' + i.price + ' each, ' + i.quantity + ' in cart)');
+      const question = action === 'increase'
+        ? 'Which dish should I add ' + (quantity === 1 ? 'one' : quantity) + ' more of?'
+        : 'Which item should I change?';
+      return ask(question + '\n' + choices.join('\n'), target);
+    }
     if (action === 'increase') return edit(item.dish_id, item.quantity + quantity);
     if (action === 'decrease') return edit(item.dish_id, item.quantity - quantity);
     return edit(item.dish_id, action === 'remove' ? 0 : quantity);
@@ -158,6 +169,13 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
   }
   const more = text.match(/^(?:add )?(\w+) more(?: (.+))?$/);
   if (more && count(more[1]) > 0) return change(more[2] ?? '', { type: 'target', action: 'increase', quantity: count(more[1]) });
+  if (pending?.type === 'target') {
+    const answer = pending.action === 'increase' ? text.replace(/^add (?=option |item |number )/, '') : text;
+    const items = orderedItems(cart);
+    if (pick(items, answer) || /^(?:(?:option|item|number) )?#?\d+$/.test(answer)) {
+      return change(answer, pending, items);
+    }
+  }
   const addition = text.match(/^add (.+?)(?: to (?:my |the )?cart)?$/);
   if (addition) {
     const amount = addition[1].match(/^(\w+) (.+)$/);
@@ -169,7 +187,6 @@ export function resolveAction(message: string, cart: Cart, recommendations: read
        (pending.type === 'choice' && selectDish(text, recommendations, earlier)))) {
     return add(text, pending.quantity);
   }
-  if (pending?.type === 'target' && pick(cart.items, text)) return change(text, pending);
   if (pending?.type === 'swap' && pick(recommendations, text)) {
     const item = cart.items.find(i => i.dish_id === pending.dish_id);
     return item ? swap(item, text) : ask('Your cart changed. Which dish should I replace?');

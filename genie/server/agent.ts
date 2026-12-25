@@ -4,7 +4,7 @@ import { handleCheckout } from './conversation/checkout';
 import { HistoryError, chatBody, history, rememberRestrictions, tighten, type Choice, type Memory } from './conversation/state';
 import { dishRequest, diverse, hinglish } from './conversation/intent';
 import { craving, favorites, recommend } from './conversation/recommendations';
-import { portions, resolveAction } from './conversation/references';
+import { cartKey, portions, resolveAction } from './conversation/references';
 import { generateText, stepCountIs, tool } from 'ai';
 import type { Client } from '@modelcontextprotocol/client';
 import { z } from 'zod';
@@ -126,7 +126,7 @@ function lookup(input: z.infer<typeof search>, state: Memory) {
 
 type Cart = z.infer<typeof cartSchema>;
 function snapshot(cart: Cart) {
-  return JSON.stringify([cart.restaurant_id, cart.items.map(i => [i.dish_id, i.quantity, i.price]), cart.constraints]);
+  return cartKey(cart, cart.constraints);
 }
 
 function describe(cart: Cart, edited = false) {
@@ -230,7 +230,9 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     if (action.kind !== 'none') trace.push({ tool: 'view_cart', input: {}, ok: true });
     if (changed) {
       delete state.lastDishId;
-      if (action.kind !== 'none') return finish('Your cart changed. ' + describe(cart) + ' What should I change now?');
+      if (action.kind !== 'none' && !(action.kind === 'ask' && action.pending?.type === 'target')) {
+        return finish('Your cart changed. ' + describe(cart) + ' What should I change now?');
+      }
     }
     if (action.kind === 'ask') {
       state.pending = action.pending;

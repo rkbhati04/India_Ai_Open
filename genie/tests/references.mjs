@@ -34,6 +34,25 @@ test('missing or ambiguous references ask one question then resolve user selecti
   assert.equal(resolveAction('remove paneer', empty, options).kind, 'ask');
 });
 
+test('one more asks even with a recent dish and keeps cart choices stable across reordered reads', () => {
+  const cart = { restaurant_id: 'R001', items: [
+    { ...dosa, dish_id: 'D9', name: 'Mysore Masala Dosa (Large)', quantity: 2 },
+    { ...dosa, name: 'Masala Dosa (Combo)', quantity: 1 },
+  ] };
+  const reversed = { ...cart, items: [...cart.items].reverse() };
+  assert.equal(refs.cartKey(cart), refs.cartKey(reversed));
+  assert.notEqual(refs.cartKey(cart, { diet: 'veg' }), refs.cartKey(cart, {}));
+  const asked = resolveAction('add one more', cart, options, 'D2');
+  assert.equal(asked.kind, 'ask');
+  assert.equal(asked.question.match(/\?/g).length, 1);
+  assert.match(asked.question, /1\. Masala Dosa.*\n2\. Mysore Masala Dosa/);
+  const answer = text => resolveAction(text, reversed, options, 'D2', asked.pending);
+  assert.deepEqual(answer('2'), edit('D9', 3));
+  assert.deepEqual(answer('Mysore'), edit('D9', 3));
+  assert.deepEqual(answer('Add option 1'), edit('D2', 2));
+  assert.equal(answer('Add option 3').kind, 'ask');
+});
+
 test('quantity edits use live quantities and never underflow', () => {
   assert.deepEqual(resolveAction('make it two', both, options, 'D1'), edit('D1', 2));
   assert.deepEqual(resolveAction('increase by two', one, options), edit('D3', 4));

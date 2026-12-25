@@ -291,3 +291,7 @@ Why: Checkout intercepted a menu question, distinct Royal Co 19 items looked ide
 ## D-071 | 2026-12-24 20:00 IST | Owner | Accepted
 Decision: Replace only the dish grouping part of D-070. Keep separate cards in catalog result order with the original fields.
 Why: The owner wants the supplied entries displayed as provided. Chrome verified the three Royal Co 19 prices and delivery times and the 46-minute selection.
+
+## D-072 | 2026-12-25 11:49 IST | Owner | Accepted
+Decision: When "add one more" could refer to multiple cart dishes, ask which dish before changing any quantity, even if one was just added.
+Why: The Chaat Hub 1 screenshot showed two distinct dosas and an unchanged total. Reordering those lines should not trigger a cart change warning.
