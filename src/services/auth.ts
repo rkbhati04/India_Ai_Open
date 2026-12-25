@@ -139,15 +139,16 @@ export class AuthService {
   /**
    * Provisions a fresh isolated eval user for POST /api/eval/token.
    */
-  createEvalUser(input: EvalUserInput): { user: UserProfile; token: string } {
+  createEvalUser(input: EvalUserInput, guest = false): { user: UserProfile; token: string } {
     assertValidDiet(input.diet);
     const city = normalizeCity(input.city);
     const allergens = normalizeAllergens(input.allergens ?? []);
     const defaultBudget = input.budget ?? 500;
 
     const user: StoredUser = {
-      id: `EVAL_${randomUUID()}`,
-      isEval: true,
+      id: `${guest ? 'GUEST' : 'EVAL'}_${randomUUID()}`,
+      isEval: !guest,
+      isGuest: guest,
       city,
       address: `${city} City Centre`,
       diet: input.diet,

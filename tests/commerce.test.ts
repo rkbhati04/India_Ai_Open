@@ -622,6 +622,18 @@ describe('CommerceService', () => {
     expect(cart.constraints.diet).toBe('nonveg');
   });
 
+  it('never authorizes guest or legacy browser placement, including with a valid preview', () => {
+    const { commerce, vegUser } = setup();
+    const guest = { ...vegUser, isGuest: true, isEval: false };
+    commerce.addToCart(guest, { dishId: 'D0001' });
+    const { confirmationId } = commerce.previewOrder(guest);
+    for (const user of [guest, { ...vegUser, isGuest: undefined }]) {
+      expect(() => commerce.placeOrder(user, { confirmationId, overBudgetConfirmed: true, highValueConfirmed: true }))
+        .toThrow(/sign in/i);
+      expect(commerce.listOrders(user)).toEqual([]);
+    }
+  });
+
   it('rejects late acceptance and closed placement even with both approval flags', () => {
     let now = Date.parse('2026-12-22T22:58:00+05:30');
     const user = setup().otherUser;

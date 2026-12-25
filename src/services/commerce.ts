@@ -11,6 +11,7 @@ import type {
   Restaurant,
   UserProfile,
 } from '../domain/types.js';
+import { isGuest } from '../domain/types.js';
 import { calculateEtaMinutes } from './eta.js';
 
 export type OrderStatus =
@@ -104,6 +105,7 @@ export interface CartItem {
 }
 
 export interface CartView {
+  readonly guest: boolean;
   readonly userId: string;
   readonly restaurant: PublicRestaurant | null;
   readonly items: readonly CartItem[];
@@ -598,6 +600,33 @@ export class CommerceService {
     return this.buildCartView(user, cart);
   }
 
+  restoreGuest(user: UserProfile, guest: UserProfile, source: SerializedCart | null, replace: boolean): boolean {
+    if (!user.email || !isGuest(guest) || user.id === guest.id) {
+      throw new CommerceError('INVALID_TRANSFER', 'Only a guest cart can move to a saved account.', 403);
+    }
+    if (!source?.restaurantId || !Object.keys(source.items).length) return false;
+    const saved = this.exportState(user.id);
+    const venue = this.catalog.restaurantById.get(source.restaurantId);
+    if (venue?.city !== user.city) {
+      throw new CommerceError('CITY_MISMATCH', 'Your delivery city differs from the guest restaurant. Update your delivery city to restore this cart.', 409);
+    }
+    const incoming = this.computeEffectiveConstraints(guest, source.constraints);
+    const current = saved.cart?.constraints;
+    try {
+      for (const [dishId, quantity] of Object.entries(source.items)) {
+        this.addToCart(user, {
+          dishId, quantity, replaceCart: replace,
+          constraints: { ...incoming, maxTotal: minDefined(current?.maxTotal, incoming.maxTotal),
+            maxEtaMinutes: minDefined(current?.maxEtaMinutes, incoming.maxEtaMinutes) },
+        });
+      }
+      return true;
+    } catch (error) {
+      this.hydrate(user.id, saved);
+      throw error;
+    }
+  }
+
   addToCart(user: UserProfile, input: AddToCartInput): CartView {
     const dish = this.catalog.dishById.get(input.dishId);
     if (!dish) {
@@ -1052,6 +1081,7 @@ export class CommerceService {
   }
 
   placeOrder(user: UserProfile, input: PlaceOrderInput): Order {
+    if (isGuest(user)) throw new CommerceError('LOGIN_REQUIRED', 'Sign in to place an order.', 401);
     if (!input.confirmationId) {
       throw new CommerceError(
         'CONFIRMATION_REQUIRED',
@@ -1281,6 +1311,7 @@ export class CommerceService {
     );
     return {
       userId: user.id,
+      guest: isGuest(user),
       restaurant: restaurant ? toPublicRestaurant(restaurant) : null,
       items: this.materializeItems(cart.items),
       totalAmount,

@@ -18,7 +18,8 @@ export async function withUser<T>(
   pool: PoolLike,
   commerce: CommerceService,
   userId: string,
-  op: (user: UserProfile, svc: CommerceService) => T,
+  op: (user: UserProfile, svc: CommerceService, source: SerializedCart | null) => T,
+  guestId?: string,
 ): Promise<T> {
   const client = await pool.connect();
   try {
@@ -31,6 +32,15 @@ export async function withUser<T>(
     const user = userRes.rows[0]?.profile;
     if (!user) {
       throw new AuthError('User not found.', 404);
+    }
+
+    // Destination is always registered, source always guest. Lock in that order.
+    let source: SerializedCart | null = null;
+    if (guestId) {
+      await client.query('select id from users where id = $1 for update', [guestId]);
+      const guestCart = await client.query<{ data: SerializedCart }>(
+        'select data from carts where user_id = $1', [guestId]);
+      source = guestCart.rows[0]?.data ?? null;
     }
 
     const cartRes = await client.query<{ data: SerializedCart }>(
@@ -55,7 +65,7 @@ export async function withUser<T>(
         confirmations: confRes.rows.map((r) => r.data),
         orders: orderRes.rows.map((r) => r.data),
       });
-      result = op(user, commerce);
+      result = op(user, commerce, source);
       nextState = commerce.exportState(userId);
     } finally {
       commerce.evict(userId);
@@ -107,6 +117,7 @@ export async function withUser<T>(
       );
     }
 
+    if (guestId && source) await client.query('delete from carts where user_id = $1', [guestId]);
     await client.query('COMMIT');
     return result;
   } catch (err) {

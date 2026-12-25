@@ -13,9 +13,36 @@ test('a confirmed change persists one order in isolated PostgreSQL', async t => 
     const res = await fetch(path, { method: 'POST', headers: {
       'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }),
     }, body: JSON.stringify(body) });
-    assert.equal(res.status, path.endsWith('/api/conversations') ? 201 : 200);
+    assert.equal(res.status, path.endsWith('/api/conversations') || path.endsWith('/auth/signup') ? 201 : 200);
     return res.json();
   }
+  // The guest and saved cart must move together or both survive a DB rejection.
+  const profile = { city: 'Bengaluru', diet: 'veg', allergens: [] };
+  const guest = await post(backend + '/api/auth/guest', profile);
+  const owner = await post(backend + '/api/auth/signup', {
+    ...profile, email: 'cart@example.com', password: 'cart fixture only',
+  });
+  const guestCart = await post(backend + '/api/cart/items', { dish_id: 'D0001', quantity: 2 }, guest.token);
+  await post(backend + '/api/cart/items', { dish_id: 'D0001', quantity: 1 }, owner.token);
+  const claim = () => fetch(backend + '/api/cart/claim', {
+    method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + owner.token, 'X-Guest-Token': guest.token },
+  });
+  const readCart = async token => (await fetch(backend + '/api/cart', {
+    headers: { Authorization: 'Bearer ' + token },
+  })).json();
+  const available = open => db.query(
+    "update restaurants set data=jsonb_set(data,'{is_open}',to_jsonb($1::boolean)) where id=$2",
+    [open, guestCart.restaurant_id]);
+  await available(false);
+  assert.equal((await (await claim()).json()).code, 'RESTAURANT_CLOSED');
+  assert.equal((await readCart(guest.token)).items[0].quantity, 2);
+  assert.equal((await readCart(owner.token)).items[0].quantity, 1);
+  await available(true);
+  assert.equal((await (await claim()).json()).restored, true);
+  assert.equal((await (await claim()).json()).restored, false);
+  assert.deepEqual((await readCart(guest.token)).items, []);
+  assert.equal((await readCart(owner.token)).items[0].quantity, 3);
   const { token } = await post(backend + '/api/eval/token',
     { diet: 'veg', city: 'Bengaluru', budget: 5000, allergens: [] });
   const { id } = await (await fetch(backend + '/api/profile', {

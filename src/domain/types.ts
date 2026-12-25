@@ -43,6 +43,7 @@ export interface UserProfile {
   readonly id: string;
   readonly email?: string;
   readonly isEval: boolean;
+  readonly isGuest?: boolean;
   readonly city: City;
   readonly address: string;
   readonly lat?: number;
@@ -50,6 +51,12 @@ export interface UserProfile {
   readonly diet: Diet;
   readonly allergens: readonly Allergen[];
   readonly defaultBudget: number;
+}
+
+// Older evaluator tokens also backed browser guests. Only newly issued,
+// explicitly marked evaluator sessions qualify for the separate test flow.
+export function isGuest(user: UserProfile): boolean {
+  return user.isGuest === true || (!user.email && !(user.isEval && user.isGuest === false));
 }
 
 export interface CartConstraints {

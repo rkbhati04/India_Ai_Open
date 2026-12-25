@@ -90,7 +90,7 @@ export class DbAuthService {
   }
 
   async createEvalUser(
-    input: EvalUserInput,
+    input: EvalUserInput, guest = false,
   ): Promise<{ user: UserProfile; token: string }> {
     assertValidDiet(input.diet);
     const city = normalizeCity(input.city);
@@ -98,8 +98,9 @@ export class DbAuthService {
     const defaultBudget = input.budget ?? 500;
 
     const user: UserProfile = {
-      id: `EVAL_${randomUUID()}`,
-      isEval: true,
+      id: `${guest ? 'GUEST' : 'EVAL'}_${randomUUID()}`,
+      isEval: !guest,
+      isGuest: guest,
       city,
       address: `${city} City Centre`,
       diet: input.diet,

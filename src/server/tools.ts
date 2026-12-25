@@ -70,6 +70,7 @@ const CartItemOutSchema = z.strictObject({
 });
 
 const CartOutSchema = z.strictObject({
+  guest: z.boolean(),
   restaurant_id: z.string().nullable(),
   restaurant_name: z.string().nullable(),
   items: z.array(CartItemOutSchema),
@@ -151,6 +152,7 @@ export function formatTracking(order: Order) {
 
 export function formatCart(cart: CartView) {
   return {
+    guest: cart.guest,
     restaurant_id: cart.restaurant?.id ?? null,
     restaurant_name: cart.restaurant?.name ?? null,
     items: formatItems(cart.items),

@@ -11,7 +11,7 @@ import { createPool, type PoolLike } from '../db/pool.js';
 import { withUser } from '../db/store.js';
 import { UnknownAllergenError } from '../domain/allergens.js';
 import { UnsupportedCityError } from '../domain/cities.js';
-import type { UserProfile } from '../domain/types.js';
+import { isGuest, type UserProfile } from '../domain/types.js';
 import { AuthError, AuthService } from '../services/auth.js';
 import { CommerceError, CommerceService } from '../services/commerce.js';
 import {
@@ -147,9 +147,10 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
   let lookupToken: (token: string | undefined) => Promise<UserProfile | null>;
   let signupFn: (body: z.infer<typeof SignupBodySchema>) => Promise<{ user: UserProfile; token: string }>;
   let loginFn: (body: z.infer<typeof LoginBodySchema>) => Promise<{ user: UserProfile; token: string }>;
-  let evalUserFn: (body: z.infer<typeof EvalTokenBodySchema>) => Promise<{ user: UserProfile; token: string }>;
+  let evalUserFn: (body: z.infer<typeof EvalTokenBodySchema>, guest: boolean) => Promise<{ user: UserProfile; token: string }>;
   let updateProfileFn: (userId: string, patch: z.infer<typeof ProfilePatchBodySchema>) => Promise<UserProfile>;
   let runForUser: RunUserOp;
+  let claim: (user: UserProfile, guest: UserProfile, replace: boolean) => Promise<boolean>;
 
   if (testPool || databaseUrl) {
     const pool = testPool ?? createPool(databaseUrl);
@@ -162,7 +163,9 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     lookupToken = (t) => dbAuth.lookupToken(t);
     signupFn = (b) => dbAuth.signup(b);
     loginFn = (b) => dbAuth.login(b);
-    evalUserFn = (b) => dbAuth.createEvalUser(b);
+    evalUserFn = (b, guest) => dbAuth.createEvalUser(b, guest);
+    claim = (user, guest, replace) => withUser(pool, commerce, user.id,
+      (owner, svc, source) => svc.restoreGuest(owner, guest, source, replace), guest.id);
     updateProfileFn = (uid, p) => dbAuth.updateProfile(uid, p);
     runForUser = (uid, op) => withUser(pool, commerce, uid, op);
   } else {
@@ -174,7 +177,12 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     lookupToken = async (t) => memAuth.authenticateToken(t);
     signupFn = async (b) => memAuth.signup(b);
     loginFn = async (b) => memAuth.login(b);
-    evalUserFn = async (b) => memAuth.createEvalUser(b);
+    evalUserFn = async (b, guest) => memAuth.createEvalUser(b, guest);
+    claim = async (user, guest, replace) => {
+      const moved = commerce.restoreGuest(user, guest, commerce.exportState(guest.id).cart, replace);
+      if (moved) commerce.evict(guest.id);
+      return moved;
+    };
     updateProfileFn = async (uid, p) => memAuth.updateProfile(uid, p);
     runForUser = async (uid, op) => {
       const user = memAuth.getProfile(uid);
@@ -305,15 +313,32 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     }
   });
 
-  apiRouter.post('/eval/token', evalTokenRateLimit, async (req, res) => {
+  const issueSession = (guest: boolean): express.RequestHandler => async (req, res) => {
     const parsed = EvalTokenBodySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
       return;
     }
     try {
-      const { token } = await evalUserFn(parsed.data);
+      const { token } = await evalUserFn(parsed.data, guest);
       res.status(200).json({ token });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  };
+  apiRouter.post('/eval/token', evalTokenRateLimit, issueSession(false));
+  apiRouter.post('/auth/guest', evalTokenRateLimit, issueSession(true));
+
+  apiRouter.post('/cart/claim', async (req, res) => {
+    const user = await lookupToken(extractBearer(req));
+    const guest = await lookupToken(req.get('X-Guest-Token'));
+    if (!user?.email || !guest) return void res.status(401).json({ error: 'Sign in again to restore the cart.' });
+    if (!isGuest(guest)) return void res.status(403).json({ error: 'Only guest carts can be restored.' });
+    const input = z.strictObject({ replace: z.boolean().optional() }).safeParse(req.body);
+    if (!input.success) return void res.status(400).json({ error: 'Invalid cart request.' });
+    try {
+      const restored = await claim(user, guest, input.data.replace === true);
+      res.json({ restored });
     } catch (err) {
       handleApiError(res, err);
     }
@@ -511,6 +536,10 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
       res.status(401).json({ error: 'Unauthorized' });
       return;
     }
+    if (isGuest(currentUser)) {
+      res.status(401).set('WWW-Authenticate', 'Bearer').json({ code: 'LOGIN_REQUIRED', error: 'Sign in to place an order.' });
+      return;
+    }
     const parsed = PlaceOrderBodySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
@@ -593,7 +622,20 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     registerTwiggyTools(server, userId, runForUser, conversations);
     return server;
   });
-  const node = toNodeHandler(handler);
+  const node = toNodeHandler({
+    async fetch(request, options) {
+      // Return HTTP 401 before the SDK wraps tool failures in a 200 JSON-RPC response.
+      if (options?.authInfo?.extra?.guest && request.method === 'POST') {
+        const payload = await request.clone().json().catch(() => null);
+        const calls = Array.isArray(payload) ? payload : [payload];
+        if (calls.some(call => call?.method === 'tools/call' && call.params?.name === 'place_order')) {
+          return Response.json({ code: 'LOGIN_REQUIRED', error: 'Sign in to place an order.' },
+            { status: 401, headers: { 'WWW-Authenticate': 'Bearer' } });
+        }
+      }
+      return handler.fetch(request, options);
+    },
+  });
 
   app.all('/mcp', async (req, res) => {
     const token = extractBearer(req);
@@ -606,7 +648,7 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
       token,
       clientId: user.id,
       scopes: [],
-      extra: { userId: user.id },
+      extra: { userId: user.id, guest: isGuest(user) },
     };
     await node(req, res);
   });

@@ -69,6 +69,8 @@ The cart hash covers restaurant, dish IDs, quantities, prices, total, address, c
 - `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout` (revoke the current bearer token, 204)
 - New passwords require 15–256 characters. Existing passwords remain valid for login. After eight unsuccessful attempts per normalized email within one minute, this process returns 429 with Retry-After. A successful login clears the counter. The demo uses email as an account identifier and does not verify mailbox ownership.
 - `GET` / `PATCH /api/profile`
+- `POST /api/auth/guest` takes the same initial profile fields as the evaluator endpoint. Guest sessions can browse, edit and preview. Guest placement returns HTTP 401 through REST and MCP, even with a valid preview. Previously issued anonymous tokens are guest-only because earlier versions used one token type for both flows.
+- `POST /api/cart/claim` requires the saved account bearer and an independent guest credential in `X-Guest-Token`. The server reads the guest cart, validates against both profiles and moves only its items and restrictions. Same-restaurant quantities add. A different restaurant requires explicit `{"replace":true}`. Both carts survive a failed validation. The guest cart is consumed once and preview approvals never transfer.
 - `POST /api/eval/token`: `{diet, allergens, city, budget}` → `{token}`; rate limited, but must stay open to graders
 - `GET /api/restaurants` (search filters), `GET /api/restaurants/:id/menu`
 - `GET /api/cart`, `POST /api/cart/items`
@@ -76,7 +78,7 @@ The cart hash covers restaurant, dish IDs, quantities, prices, total, address, c
 - `GET /api/orders` returns the authenticated user's orders newest first with line items, status, restaurant and creation time.
 - `GET /api/orders/:id`, `POST /api/orders/:id/cancel`
 
-All except signup, login and eval token need a bearer token. Commerce routes call the same services as the MCP tools.
+All except signup, login, guest and eval token need a bearer token. Commerce routes call the same services as the MCP tools.
 
 **Fixed by the brief, do not rename:** `/api/eval/token`, `/mcp`, and the eight tool names.
 
