@@ -1,6 +1,6 @@
 import 'server-only';
 import { followup, restaurantContext } from './conversation/followup';
-import { handleCheckout } from './conversation/checkout';
+import { handleCheckout, loginRequired } from './conversation/checkout';
 import { HistoryError, chatBody, history, rememberRestrictions, tighten, type Choice, type Memory } from './conversation/state';
 import { dishRequest, diverse, hinglish } from './conversation/intent';
 import { craving, favorites, recommend } from './conversation/recommendations';
@@ -210,7 +210,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     delete state.pending;
     const checkoutTrace: Parameters<typeof handleCheckout>[3] = [];
     const relaxing = clarification?.kind === 'spice' && /^yes(?: please)?[.!]?$/i.test(message);
-    const checkout = relaxing || declined ? undefined : await handleCheckout(client, session, message, checkoutTrace, action.kind !== 'none');
+    const checkout = relaxing || declined ? undefined : await handleCheckout(client, session, message, checkoutTrace, action.kind !== 'none', cart.guest);
     const paused = !!checkout && 'interrupted' in checkout;
     const context = restaurantContext(cart.restaurant_id, displayed, paused);
     const plan = !menuRequest && !namedVenue && (paused || venueQuestion)
@@ -270,7 +270,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       state.lastDishId = action.args.quantity ? action.args.dish_id : undefined;
       if (ordinal) {
         const reviewTrace: Parameters<typeof handleCheckout>[3] = [];
-        const review = await handleCheckout(client, session, 'checkout', reviewTrace, false);
+        const review = cart.guest ? loginRequired() : await handleCheckout(client, session, 'checkout', reviewTrace, false);
         if (review) {
           const { summary, ...response } = review;
           return { ...response, ...await save(summary), tokens: 0, trace: [...trace, ...reviewTrace],

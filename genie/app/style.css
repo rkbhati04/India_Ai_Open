@@ -730,6 +730,10 @@ dialog .search {
   border-radius: 8px;
   padding: 7px 12px;
 }
+.gate .actions { display: flex; gap: 12px; }
+.gate .actions button { flex: 1; min-height: 46px; border-radius: 13px; }
+.gate .secondary { color: var(--accent); border: 1px solid var(--accent); }
+.gate .secondary:hover { background: #f6ecdf; }
 .authTabs {
   display: grid;
   grid-template-columns: 1fr 1.2fr;

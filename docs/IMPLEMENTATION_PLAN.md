@@ -46,7 +46,7 @@ Rule for every phase: a guardrail is done only when its test passes.
 - [x] 4.5.1-3 Bind trusted checkout state to a conversation and return a structured MCP preview.
 - [x] 4.5.4-6 Require explicit approval and a second turn for budget or high-value exceptions, then issue a receipt.
 - [x] 4.5.7-9 Test replay, race, forged history and lost responses locally. Document recovery and deployment.
-- [x] Production guest preview, explicit confirmation, tracking and history verified in a fresh mobile Chrome context. Race and replay tests remain local.
+- [x] Local Chrome tested guest review, the login gate, cart restoration, fresh confirmation and tracking on desktop and mobile.
 - [x] Evaluate clarification and multi-turn edits across sample intents and regression tests.
 
 ## Phase 5: Agent quality and evals (M6)
@@ -88,7 +88,7 @@ The organizer screenshots show a submission deadline of **27 December 2026, 11:5
 - [x] Repository created 21 December at 14:43 IST, after the stated midnight unlock.
 - [ ] Verify a fifth day of substantive commits on the public repository.
 - [x] Targeted scan of local Git history found no known credential values, tracked private env files or common key patterns on 24 December. Repeat before submission.
-- [x] Public link and guest ordering tested in an isolated Chrome browser context after Render recovered.
+- [ ] Repeat the public walkthrough after deploying the guest checkout gate. Test both login and registration with a saved guest cart.
 - [x] `README.md`: setup, `.env.example`, guest and reviewer access, feature status, AI usage log.
 - [x] `ARCHITECTURE.md`: diagram, data model, trade-offs.
 - [x] Verified /api/eval/token, /mcp and eight tool names against the repository specification.

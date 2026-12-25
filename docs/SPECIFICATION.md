@@ -153,7 +153,7 @@ Spice levels range from 0 through 5. Search and menu accept `min_spice`, its leg
 
 ### Phase 4.6 browser actions
 
-The root UI uses same-origin POST requests to `/api/web/[action]` with `X-Twiggy: web`. Actions include guest, login, signup, logout, profile, update, chats, history, chat, cart, orders and cancel. Account switches start a separate session. Browser chat retains the model-independent approval flow. The command `Browse menu` returns a restaurant directory sorted by `distance_km` (ETA fallback on older deployments). `Show menu R073` requests only eligible dishes from the selected restaurant. A plain `order <dish>` performs a lookup and never places an order. The menu command `Browse menu for Dosa` searches open restaurants using the active dietary controls.
+The root UI uses same-origin POST requests to `/api/web/[action]` with `X-Twiggy: web`. Actions include guest, login, signup, logout, restore, profile, update, chats, history, chat, cart, orders and cancel. A guest can review the cart. Placement returns `checkout.stage = login_required` and the browser offers Log In and Sign Up. After successful restoration, a new account-bound preview requires fresh approval. The browser restore choices are `merge`, `replace` and `keep`. Account switches start a separate session. Browser chat retains the model-independent approval flow. The command `Browse menu` returns a restaurant directory sorted by `distance_km` (ETA fallback on older deployments). `Show menu R073` requests only eligible dishes from the selected restaurant. A plain `order <dish>` performs a lookup and never places an order. The menu command `Browse menu for Dosa` searches open restaurants using the active dietary controls.
 
 ### Phase 4.5 chat
 

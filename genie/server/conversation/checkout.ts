@@ -82,11 +82,16 @@ const unknown = () => notice('unknown',
   'I could not verify placement. Ask for "order status" in this chat before starting another order.');
 
 // This path never asks the model to infer consent or supply checkout arguments.
+export const loginRequired = () => notice('login_required',
+  "Please log in or sign up first to place your order. Don't worry—we've saved your cart details.");
+
 export async function handleCheckout(client: Client, session: Session, message: string,
-  trace: Trace, editing: boolean) {
+  trace: Trace, editing: boolean, guest = false) {
   const text = message.trim().toLowerCase().replace(/[.!?]+$/, '').replace(/\s+/g, ' ');
   const start = /^(?:please )?(?:check ?out|(?:preview|review|place|submit) (?:my |the |this )?order|order (?:now|it|this|my food|my cart|everything)|proceed to checkout)(?: please)?$/.test(text);
   const yes = !message.includes('?') && /^(?:yes|yes please|yes,? (?:place|confirm) (?:it|(?:the |my )?order)|confirm(?: order)?|go ahead|i confirm)$/.test(text);
+  const placement = /^(?:(?:please|can you|could you|i want to|i would like to|go ahead and) )*(?:(?:place|submit|confirm|complete) (?:my |the |this |an )?order|place it|order (?:now|it|this|my food|my cart|everything|kar do|kardo|krdo))(?: for me| now| please)*$/.test(text);
+  if (guest && (placement || (yes && !editing))) return loginRequired();
   const cancel = /^(?:no|no thanks|no, thanks|cancel(?: checkout)?|stop|nevermind|never mind)$/.test(text);
   const status = /^(?:order status|did (?:it|my order) go through|track my order|what(?:'s| is) my order status)$/.test(text);
   const { binding, state, recent } = session;

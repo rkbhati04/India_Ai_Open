@@ -3,6 +3,7 @@ import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/cli
 import { z } from 'zod';
 
 export const cartSchema = z.object({
+  guest: z.boolean().optional(),
   restaurant_id: z.string().nullable(),
   restaurant_name: z.string().nullable().optional(),
   items: z.array(z.object({

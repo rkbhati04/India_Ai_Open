@@ -302,11 +302,11 @@ test('browser sessions are HTTP-only and restricted to the same origin and owner
   }
   const profile = { diet: 'veg', city: 'Bengaluru', budget: 500 };
   assert.equal((await request('guest', profile, '', 'https://example.com')).status, 403);
-  const tokenCalls = calls.filter(path => path === '/api/eval/token').length;
+  const tokenCalls = calls.filter(path => path === '/api/auth/guest').length;
   healthFailures = 1;
   const guest = await request('guest', profile);
   assert.equal(healthFailures, 0);
-  assert.equal(calls.filter(path => path === '/api/eval/token').length, tokenCalls + 1);
+  assert.equal(calls.filter(path => path === '/api/auth/guest').length, tokenCalls + 1);
   assert.deepEqual(await guest.json(), { ok: true });
   const session = guest.headers.get('set-cookie');
   assert.match(session, /HttpOnly/i);
@@ -320,6 +320,18 @@ test('browser sessions are HTTP-only and restricted to the same origin and owner
   assert.ok(data.recommendations.length > 0);
   assert.ok(data.recommendations.every(d => /dosa/i.test(d.name) || /dosa/i.test(d.restaurant)));
   assert.deepEqual(await (await request('orders', {}, cookie)).json(), { orders: [] });
+  const added = await (await request('chat', nextTurn(data, 'Add option 1'), cookie)).json();
+  const saved = await (await request('cart', {}, cookie)).json();
+  assert.equal(saved.guest, true);
+  assert.equal(saved.items.length, 1);
+  const gated = await (await request('chat', nextTurn(added, 'please place my order'), cookie)).json();
+  assert.equal(gated.checkout.stage, 'login_required');
+  assert.match(gated.reply, /log in or sign up first/);
+  assert.ok(!gated.trace.some(t => t.tool === 'place_order'));
+  assert.deepEqual(await (await request('cart', {}, cookie)).json(), saved);
+  assert.deepEqual(await (await request('orders', {}, cookie)).json(), { orders: [] });
+  await request('chat', nextTurn(gated, 'remove it'), cookie);
+  assert.deepEqual((await (await request('cart', {}, cookie)).json()).items, []);
   const logout = await request('logout', {}, cookie);
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/i);
   assert.equal((await request('profile', {}, cookie)).status, 401);

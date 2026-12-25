@@ -8,15 +8,15 @@ Twiggy is a 6-city food delivery backend with a remote MCP server and **Genie**,
 
 ## Reviewer quick start
 
-1. Open Genie in a private browser window. Choose **Dosa** to start a fresh guest session. No credentials are needed. For a returning user, sign up and sign back in with your own test account. The dedicated reviewer account's credentials are kept private.
-2. Select **Add** on a dish and open the bag on mobile. Choose **Review order**. Verify the items, total, delivery time and address before choosing **Yes, place order**. All orders are simulated.
-3. Choose **Track order**, then reopen the chat from the history panel. A guest session ends at sign-out. For a new test, use a fresh private session.
+1. Open Genie in a private browser window. Choose **Dosa** and add a dish as a guest. Refresh and check that the cart still contains the same item and quantity.
+2. Open the bag on mobile. Choose **Review order**, then **Yes, place order**. Guests see **Log In** and **Sign Up**. The cart stays saved, including after a wrong password.
+3. Authenticate, then check the fresh review for your account address, quantities, total, ETA and warnings. Confirm again to place a simulated order. Choose **Track order** to view it.
 
-On 24 December a fresh Chrome session completed this flow on Vercel through Render and Neon. Render initially returned 429 and 502 before recovering. Guest sessions now wait on backend health before requesting a token. A failed guest connection leaves the draft editable. If the service is waking up, wait for the health endpoint to return JSON and retry browsing. After an interrupted placement check **My orders** before confirming again.
+The 24 December production walkthrough predates this sign-in requirement. Guest sessions now wait on backend health before requesting a token. A failed guest connection leaves the draft editable. If the service is waking up, wait for the health endpoint to return JSON and retry browsing. After an interrupted placement check **My orders** before confirming again.
 
 **Deployment scope.** Menu browsing, direct dish and dietary meal requests, order review and tracking work without a model key. The Gemini production secret is configured. Model inference remains unverified on Vercel. Tool progress streams during processing. The final answer appears after validation. The [live Gemini evaluation](genie/evals/live.json) used local commerce services.
 
-**Hosting.** For Twiggy, install from the root lockfile, set `DATABASE_URL` privately, seed PostgreSQL once and run `node --import tsx src/server/index.ts`. For Genie deploy the `genie/` Next.js app with its own lockfile. Set `TWIGGY_BASE_URL=https://india-ai-open.onrender.com` and configure `GEMINI_API_KEY` only as a server-side secret. Check [Genie liveness](https://twiggy-genie-ochre-mu.vercel.app/api/health) separately from Twiggy health. The owner connected Vercel to GitHub. Deploy Twiggy first for the logout endpoint, then check that Vercel built the same commit from `genie/`. No database migration is needed for these changes.
+**Hosting.** For Twiggy, install from the root lockfile, set `DATABASE_URL` privately, seed PostgreSQL once and run `node --import tsx src/server/index.ts`. For Genie deploy the `genie/` Next.js app with its own lockfile. Set `TWIGGY_BASE_URL=https://india-ai-open.onrender.com` and configure `GEMINI_API_KEY` only as a server-side secret. Check [Genie liveness](https://twiggy-genie-ochre-mu.vercel.app/api/health) separately from Twiggy health. The owner connected Vercel to GitHub. Deploy Twiggy with `/api/auth/guest` and `/api/cart/claim` before deploying Genie from `genie/`. No database migration is needed for these changes.
 
 ### Account, search and checkout checks
 
@@ -104,7 +104,7 @@ For development, run Twiggy on port 3000. In a second terminal run `npm.cmd --pr
 
 Start the local in-memory backend from the repository root with `node --import tsx src/server/index.ts` and no DATABASE_URL. Set `TWIGGY_BASE_URL=http://127.0.0.1:3000` for local development. Use a separate terminal to start Genie. Restarting the in-memory backend clears accounts, chats and orders.
 
-1. Sign up, sign in or choose a food photo to start a guest session with a vegetarian profile in Bengaluru and an INR 500 budget. Change these defaults in Genie preferences before searching if needed. A guest session uses the evaluation token endpoint and its rate limit. Switching accounts does not migrate guest data.
+1. Sign up, sign in or choose a food photo to start a guest session with a vegetarian profile in Bengaluru and an INR 500 budget. Change these defaults in Genie preferences before searching if needed. A guest uses `/api/auth/guest` and a temporary HTTP-only cookie. Twiggy stores the cart. After login or registration, matching restaurant carts merge by dish ID. A different restaurant requires a choice. A conflict or a safety rejection leaves the guest cart available for retry. Guest chat history and previous approvals stay separate. Signing out or clearing the session ends guest access.
 2. Try **Dosa** or **Browse menu** for local catalog results without Gemini. **See nearby restaurants** lists open restaurants with eligible dishes, sorted by distance from profile coordinates or the city centre. Select **Menu** to see only that restaurant's eligible dishes. Older servers without distances fall back to fastest delivery. Plain requests such as `order samosa` search the catalog and report missing matches without adding or placing an order. Other free-text requests and suggestion prompts require the configured Gemini key. Review the dish, restaurant, price and ETA before adding. Each catalog entry has its own numbered card, even when dishes share a name. Photos illustrate categories and are independent of restaurant data.
 3. Use the cart to change quantities, review the order and confirm separately. On narrow screens, use the header bag and the chats menu. The Orders panel polls every 12 seconds while open.
 4. To run optional visual smoke tests with Chrome installed, install Playwright locally in Genie without changing the lockfile using `npm.cmd install --no-save --package-lock=false playwright` and run `node --import tsx --test tests/browser.mjs` from `genie/` after a build. The fixture uses isolated local services and saves screenshots in the system temp directory.
@@ -139,7 +139,7 @@ Responses include the numbered recommendations, reply, token usage, and tool tra
 
 Continue the same chat with the latest returned conversation ID and version for every message. Use a test account. A successful confirmation creates a simulated order and clears its cart.
 
-1. Send `checkout`. Review the items, total, address, ETA, warnings and expiry in `checkout.preview`.
+1. Send `checkout`. Guest placement requests return `checkout.stage = login_required`. After login, review the restored cart and issue a new confirmation. The competition evaluator continues to use a fresh `/api/eval/token` for its own isolated simulated orders. Review the items, total, address, ETA, warnings and expiry in `checkout.preview`.
    Asking `okay show the menu for this restro` during review opens the cart restaurant's eligible menu and cancels approval. The cart stays intact. Send `checkout` again to review it.
 2. Send `yes` in a separate message to approve. If the stage is `extra`, read the warnings before sending another yes. Orders above INR 2,000 or the default budget require this additional approval. A hard chat spending limit still blocks checkout.
 3. Send `cancel` before placement to keep the cart. After an edit, request a fresh preview.

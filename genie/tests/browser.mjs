@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { origin } from './fixture.mjs';
+import { backend, origin } from './fixture.mjs';
 
 // No external inference, including when Next loads a local .env file.
 process.env.GEMINI_API_KEY = '';
@@ -116,10 +116,41 @@ test('desktop and mobile checkout in an isolated session', async () => {
       await shot('menu');
       await click('Add');
       await page.locator('.answer').last().waitFor();
+      await page.waitForLoadState('networkidle');
+      await page.reload({ waitUntil: 'networkidle' });
       if (mobile) await click('Open cart');
       await click('Review order');
       await page.locator('.actions').waitFor();
       await shot('review');
+      const guestReview = await page.locator('.review').innerText();
+      await click('Yes, place order');
+      const dialog = page.getByRole('dialog', { name: 'Your cart is saved' });
+      await dialog.waitFor();
+      assert.ok((await dialog.innerText()).includes("Please log in or sign up first to place your order. Don't worry—we've saved your cart details."));
+      assert.equal(await page.locator('.trackOrder').count(), 0);
+      const email = 'restore' + width + '@example.com';
+      const password = 'isolated test passphrase';
+      if (mobile) {
+        const signup = await fetch(backend + '/api/auth/signup', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, city: 'Bengaluru', address: 'Saved delivery address', diet: 'veg' }),
+        });
+        assert.equal(signup.status, 201);
+      }
+      await click(mobile ? 'Log In' : 'Sign Up');
+      await page.getByLabel('Email').fill(email);
+      if (mobile) {
+        await page.getByLabel('Password').fill('wrong');
+        await click('Sign in');
+        await page.getByRole('dialog').getByText('Invalid email or password.').waitFor();
+      }
+      await page.getByLabel('Password').fill(password);
+      await click(mobile ? 'Sign in' : 'Create account');
+      await page.getByText('Review restored cart', { exact: true }).waitFor();
+      const restored = await page.locator('.review').innerText();
+      assert.match(guestReview, /₹[\d,]+/);
+      assert.deepEqual(restored.match(/₹[\d,]+/g), guestReview.match(/₹[\d,]+/g));
+      if (mobile) assert.match(restored, /Saved delivery address/);
       await click('Yes, place order');
       await page.getByRole('status').filter({ hasText: 'Waiting for the restaurant' }).waitFor();
       await click('Track order');
@@ -146,6 +177,48 @@ test('desktop and mobile checkout in an isolated session', async () => {
   } finally {
     await browser.close();
   }
+});
+
+test('a saved cart at a different venue needs an explicit choice before replacement', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(12000);
+    const click = name => page.getByRole('button', { name, exact: true }).first().click();
+    const email = 'cart-conflict@example.com', password = 'test account conflict';
+    const signup = await fetch(backend + '/api/auth/signup', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, city: 'Bengaluru', diet: 'veg' }),
+    });
+    const { token } = await signup.json();
+    const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' };
+    const accountCart = async () => (await fetch(backend + '/api/cart', { headers })).json();
+    const saved = await fetch(backend + '/api/cart/items', {
+      method: 'POST', headers, body: JSON.stringify({ dish_id: 'D0001', quantity: 2 }),
+    });
+    assert.equal(saved.status, 200);
+    await page.goto(origin, { waitUntil: 'networkidle' });
+    const send = async text => {
+      await page.getByLabel('Message Genie').fill(text);
+      await click('Send message');
+    };
+    await send('Show menu R019');
+    await page.locator('.dish button').first().click();
+    await page.getByRole('button', { name: 'Review order' }).waitFor();
+    await send('place my order');
+    await click('Log In');
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Password').fill(password);
+    await click('Sign in');
+    await page.getByText(/Which cart would you like to keep/).waitFor();
+    assert.equal((await accountCart()).items[0].quantity, 2);
+    await page.reload({ waitUntil: 'networkidle' });
+    await click('Retry restore');
+    await click('Replace account cart with guest cart');
+    await page.getByText('Review restored cart').waitFor();
+    assert.equal((await accountCart()).restaurant_id, 'R019');
+    assert.deepEqual((await (await fetch(backend + '/api/orders', { headers })).json()).orders, []);
+  } finally { await browser.close(); }
 });
 
 test('account creation, preference editing, sign out and sign in', async () => {

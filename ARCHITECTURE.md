@@ -19,7 +19,7 @@ flowchart LR
 
 ### Browser client (Phase 4.6)
 
-Next serves the ordering interface at `/`. Browser requests use same-origin POST actions under `/api/web/[action]` with the X-Twiggy header. The server exchanges login, signup or guest credentials for an HTTP-only, SameSite Strict session cookie for the browser session. HTTPS sets the Secure flag. Browser session restore can preserve cookies, so sign out on shared devices. Sign-out revokes that token on Twiggy before clearing the cookie. A successful account switch revokes the previous token. A failed login leaves the current session alone. Other devices retain their own tokens.
+Next serves the ordering interface at `/`. Browser requests use same-origin POST actions under `/api/web/[action]` with the X-Twiggy header. The server exchanges login, signup or guest credentials for an HTTP-only, SameSite Strict session cookie for the browser session. HTTPS sets the Secure flag. Browser session restore can preserve cookies, so sign out on shared devices. Sign-out revokes that token on Twiggy before clearing the cookie. A completed switch revokes the previous token. While cart restoration needs a decision, a separate HTTP-only cookie bound to the signed-in session retains the guest credential. A failed login leaves the current session alone. Other devices retain their own tokens.
 
 Genie tags requests with a non-secret marker derived from the session. A tab that sends an old marker after an account switch receives HTTP 412 before a write can run. A BroadcastChannel refreshes other tabs without sharing credentials. Authorization always comes from the bearer token, even if a client omits the marker. The existing direct bearer APIs remain available.
 
@@ -54,6 +54,10 @@ Twiggy exposes [conversation endpoints](docs/SPECIFICATION.md#saved-conversation
 Every chat shares the user's single live cart. Opening a conversation never restores a cart. Treat saved text and state as untrusted hints. Neither can authorize a write, establish approval or bypass a profile check. Cart edits and conversation appends are separate transactions. A cart edit can succeed even when the subsequent history update conflicts. On a conflict, reload both resources and review the current cart before issuing another edit. Blind retries could duplicate an addition.
 
 ### Deployment and data model
+
+Browser guests receive a server-assigned guest profile through `POST /api/auth/guest`. Both REST and the MCP transport reject guest placement with HTTP 401. The commerce service repeats this guard before validating any confirmation. Fresh evaluator tokens remain usable for isolated test orders. Earlier anonymous sessions cannot be distinguished from old guest tokens, so they require a new evaluator token or account login for placement.
+
+After authenticating, Genie sends the new account token and the guest cookie credential to Twiggy server-to-server. The claim accepts no user IDs, prices or cart lines from the browser. PostgreSQL locks the account and guest rows in that order, validates the saved items against the current catalog, profile and constraints, then updates the destination and consumes the guest cart in one transaction. A retry sees an empty source. For incompatible venues, both carts remain untouched until the user chooses. A fresh account-bound review prevents the original guest confirmation from placing an order.
 
 The browser keeps an HTTP-only session cookie. Next.js forwards an authenticated request to Twiggy, which owns the database connection. Independent deployments allow UI updates without migrating commerce data. A healthy frontend alone cannot establish backend availability. The Render health endpoint and a guest cart read exercise different parts of the path.
 

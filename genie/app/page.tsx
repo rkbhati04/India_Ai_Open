@@ -34,7 +34,9 @@ import { budgetSuggestion, Dictate, ReadReply, useSpeechPack } from './Voice';
 import { LiveOrder } from './LiveOrder';
 import { Bowl, Bag } from './art';
 
+type Transfer = { restored?: boolean; pendingCart?: boolean; conflict?: boolean; reason?: string };
 type Profile = {
+  pendingCart?: boolean;
   email?: string;
   city: string;
   address: string;
@@ -87,7 +89,7 @@ type Reply = Directory & {
     preview?: Cart & { related?: { decision?: string }; address: string; expires_at: string; requires: string[]; warnings: string[] };
   };
 };
-type Panel = 'login' | 'signup' | 'preferences' | 'menu' | 'orders' | 'track' | 'history' | 'cart' | 'profile';
+type Panel = 'gate' | 'restore' | 'login' | 'signup' | 'preferences' | 'menu' | 'orders' | 'track' | 'history' | 'cart' | 'profile';
 const defaults: Profile = {
   city: 'Bengaluru',
   address: 'Bengaluru City Centre',
@@ -222,6 +224,7 @@ export default function Home() {
   const suggestion = budgetSuggestion(message);
   const [switchPending, setSwitchPending] = useState(false);
   const [pending, setPending] = useState('');
+  const [transfer, setTransfer] = useState<Transfer>();
   const [review, setReview] = useState<Reply['checkout']>();
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
@@ -248,6 +251,7 @@ export default function Home() {
   function clear() {
     reset();
     setUser(undefined);
+    setTransfer(undefined);
     setCart({ items: [], total: 0, eta_mins: null });
     setChats([]);
     setOrders([]);
@@ -288,7 +292,9 @@ export default function Home() {
   useEffect(() => {
     void run(async () => {
       try {
-        setUser(await api<Profile>('profile'));
+        const profile = await api<Profile>('profile');
+        setUser(profile);
+        if (profile.pendingCart) open('restore');
       } catch (e) {
         if (e instanceof ApiError && e.status === 401) return;
         throw e;
@@ -362,6 +368,7 @@ export default function Home() {
         version: active?.version,
       }, setStep);
       setReview(data.checkout);
+      if (data.checkout?.stage === 'login_required') open('gate');
       setSwitchPending(!!data.switchPending);
       setActive({ id: data.conversation_id, version: data.version, title: active?.title ?? text });
       setTurns((old) => [
@@ -397,6 +404,26 @@ export default function Home() {
         setOrders((await api<{ orders: Order[] }>('orders')).orders);
       });
   }
+  async function afterAuth(result: Transfer) {
+    clear();
+    setTransfer(result);
+    setUser(await api<Profile>('profile'));
+    await refresh();
+    if (result.pendingCart) {
+      open('restore');
+      return;
+    }
+    if (!result.restored) return;
+    // Never replay the guest's yes or send their conversation/confirmation ID.
+    const data = await api<Reply>('chat', { message: 'checkout' }, setStep);
+    setActive({ id: data.conversation_id, version: data.version, title: 'Checkout' });
+    setReview(data.checkout);
+    setTurns([{ user: 'Review restored cart', assistant: data.reply, trace: data.trace }]);
+    await refresh();
+  }
+  function restore(choice: 'merge' | 'replace' | 'keep') {
+    void run(async () => afterAuth(await api<Transfer>('restore', { choice })));
+  }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -413,12 +440,11 @@ export default function Home() {
         if (!user) await guest(prefs);
         setUser(await api<Profile>('update', prefs));
       } else {
-        await api(
+        const result = await api<Transfer>(
           panel === 'signup' ? 'signup' : 'login',
           panel === 'signup' ? { ...prefs, ...account } : account,
         );
-        clear();
-        setUser(await api<Profile>('profile'));
+        return afterAuth(result);
       }
       reset();
       await refresh();
@@ -495,6 +521,9 @@ export default function Home() {
         </h2>
         <span className="counter">{count}</span>
       </div>
+      {user?.pendingCart && (
+        <button className="link" disabled={busy} onClick={() => open('restore')}>Restore saved guest cart</button>
+      )}
       {!count ? (
         <div className="empty">
           <Bag />
@@ -584,6 +613,8 @@ export default function Home() {
     </div>
   );
   const titles = {
+    gate: 'Your cart is saved',
+    restore: 'Restore your guest cart',
     login: 'Welcome back',
     signup: 'Create your account',
     preferences: 'Genie preferences',
@@ -800,6 +831,9 @@ export default function Home() {
                     <button disabled={busy} onClick={() => send('Keep my cart')}>Keep my cart</button>
                   </div>
                 )}
+                {review?.stage === 'login_required' && !pending && (
+                  <button className="link" disabled={busy} onClick={() => open('gate')}>Log in or sign up to continue</button>
+                )}
                 {review?.stage === 'choice' && !pending && (
                   <div className="actions">
                     {review.canUpdate && <button disabled={busy} onClick={() => send('Update existing order')}>Update existing order</button>}
@@ -888,6 +922,29 @@ export default function Home() {
       {panel && (
         <Dialog title={titles[panel]} close={() => open()}>
           {errorBox}
+          {panel === 'gate' && (
+            <div className="gate">
+              <p>{turns.at(-1)?.assistant}</p>
+              <div className="actions">
+                <button className="primary" disabled={busy} onClick={() => open('login')}>Log In</button>
+                <button className="secondary" disabled={busy} onClick={() => open('signup')}>Sign Up</button>
+              </div>
+              <button className="link" onClick={() => open()}>Continue browsing</button>
+            </div>
+          )}
+          {panel === 'restore' && (
+            <>
+              <p>{transfer?.conflict
+                ? 'Your account has a cart from another restaurant. Which cart would you like to keep?'
+                : transfer?.reason || 'Your guest cart is saved separately. Try restoring it to your account.'}</p>
+              {cart.restaurant_name && <p>Account cart · {cart.restaurant_name} · {money(cart.total)}</p>}
+              <button className="primary" disabled={busy} onClick={() => restore(transfer?.conflict ? 'replace' : 'merge')}>
+                {transfer?.conflict ? 'Replace account cart with guest cart' : 'Retry restore'}
+              </button>
+              <button className="link" disabled={busy} onClick={() => restore('keep')}>Keep account cart and discard guest cart</button>
+              <button className="link" disabled={busy} onClick={() => open('preferences')}>Edit delivery preferences</button>
+            </>
+          )}
           {panel === 'history' && recent}
           {panel === 'cart' && (
             <>
@@ -1049,7 +1106,7 @@ export default function Home() {
                 <dt>Allergens</dt><dd>{profile.allergens.map(a => a.replace('_', ' ')).join(', ') || 'None selected'}</dd>
                 <dt>Budget</dt><dd>{money(profile.defaultBudget)}</dd>
               </dl>
-              {!profile.email && <p className="authNote">Guest carts and chats stay separate from saved accounts. Switching accounts ends this guest session.</p>}
+              {!profile.email && <p className="authNote">Sign in to bring your cart with you. Guest chats stay separate.</p>}
               <button className="primary" onClick={() => open('preferences')}>
                 Edit preferences
               </button>
@@ -1086,7 +1143,7 @@ export default function Home() {
                     </button>
                   </div>
                   <p className="authNote">{user && !user.email
-                    ? 'Your guest cart and chats will end when you switch accounts.'
+                    ? 'We’ll restore your guest cart and ask you to review it before ordering. Guest chats stay separate.'
                     : login ? 'Access your saved chats, orders and delivery preferences.' : 'Set up your own delivery profile and order history.'}</p>
                   <label>
                     Email
