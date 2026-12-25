@@ -38,9 +38,9 @@ const EvalTokenBodySchema = z.strictObject({
 
 const SignupBodySchema = z.strictObject({
   email: z.string().email(),
-  password: z.string().min(6),
+  password: z.string().min(15, 'Use at least 15 characters for your password.').max(256),
   city: z.string().min(1),
-  address: z.string().optional(),
+  address: z.string().trim().min(1).max(200).optional(),
   lat: z.number().optional(),
   lng: z.number().optional(),
   diet: DietEnum,
@@ -55,7 +55,7 @@ const LoginBodySchema = z.strictObject({
 
 const ProfilePatchBodySchema = z.strictObject({
   city: z.string().min(1).optional(),
-  address: z.string().optional(),
+  address: z.string().trim().min(1).max(200).optional(),
   lat: z.number().optional(),
   lng: z.number().optional(),
   diet: DietEnum.optional(),
@@ -143,6 +143,7 @@ function handleApiError(res: Response, err: unknown): void {
 export async function createApp(testPool?: PoolLike, hoursClock?: () => number) {
   const databaseUrl = process.env.DATABASE_URL?.trim();
   let conversations = new ConversationStore();
+  let revokeToken: (token: string) => Promise<void>;
   let lookupToken: (token: string | undefined) => Promise<UserProfile | null>;
   let signupFn: (body: z.infer<typeof SignupBodySchema>) => Promise<{ user: UserProfile; token: string }>;
   let loginFn: (body: z.infer<typeof LoginBodySchema>) => Promise<{ user: UserProfile; token: string }>;
@@ -157,6 +158,7 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     const dbAuth = new DbAuthService(pool);
     const commerce = new CommerceService(catalog, { hoursClock });
 
+    revokeToken = (t) => dbAuth.revokeToken(t);
     lookupToken = (t) => dbAuth.lookupToken(t);
     signupFn = (b) => dbAuth.signup(b);
     loginFn = (b) => dbAuth.login(b);
@@ -168,6 +170,7 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     const memAuth = new AuthService();
     const commerce = new CommerceService(catalog, { hoursClock });
 
+    revokeToken = async (t) => memAuth.revokeToken(t);
     lookupToken = async (t) => memAuth.authenticateToken(t);
     signupFn = async (b) => memAuth.signup(b);
     loginFn = async (b) => memAuth.login(b);
@@ -260,14 +263,43 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     }
   });
 
+  // Genie proxies requests, so an IP-only limit would lock out unrelated customers.
+  const failedLogins = new Map<string, { attempts: number; until: number }>();
   apiRouter.post('/auth/login', async (req, res) => {
     const parsed = LoginBodySchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid request body' });
       return;
     }
+    const key = parsed.data.email.toLowerCase();
+    const now = Date.now();
+    if (failedLogins.size > 1000) {
+      for (const [email, record] of failedLogins) if (record.until <= now) failedLogins.delete(email);
+    }
+    const prior = failedLogins.get(key);
+    const record = prior && prior.until > now ? prior : { attempts: 0, until: now + 60000 };
+    if (record.attempts >= 8) {
+      res.setHeader('Retry-After', String(Math.ceil((record.until - now) / 1000)));
+      res.status(429).json({ error: 'Too many sign-in attempts. Try again in a minute.' });
+      return;
+    }
+    record.attempts++;
+    failedLogins.set(key, record);
     try {
-      res.status(200).json(await loginFn(parsed.data));
+      const account = await loginFn(parsed.data);
+      failedLogins.delete(key);
+      res.status(200).json(account);
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
+  apiRouter.post('/auth/logout', async (req, res) => {
+    const token = extractBearer(req);
+    if (!token) return void res.status(401).json({ error: 'Unauthorized' });
+    try {
+      await revokeToken(token);
+      res.status(204).end();
     } catch (err) {
       handleApiError(res, err);
     }

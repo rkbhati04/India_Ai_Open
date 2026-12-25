@@ -8,7 +8,7 @@ describe('AuthService', () => {
     const auth = new AuthService();
     const { user, token } = auth.signup({
       email: 'Test@Example.com',
-      password: 'secret123',
+      password: 'test passphrase 123',
       city: 'bengaluru',
       diet: 'veg',
       allergens: ['Peanuts'],
@@ -20,9 +20,12 @@ describe('AuthService', () => {
     expect(user.allergens).toEqual(['peanut']);
     expect(auth.authenticateToken(token)?.id).toBe(user.id);
 
-    const loggedIn = auth.login({ email: 'test@example.com', password: 'secret123' });
+    const loggedIn = auth.login({ email: 'test@example.com', password: 'test passphrase 123' });
     expect(loggedIn.user.id).toBe(user.id);
+    auth.revokeToken(token);
+    expect(auth.authenticateToken(token)).toBeNull();
     expect(auth.authenticateToken(loggedIn.token)?.id).toBe(user.id);
+    expect(() => auth.signup({ email: 'short@example.com', password: 'secret123', city: 'Delhi', diet: 'veg' })).toThrow(/15 characters/);
 
     expect(() =>
       auth.login({ email: 'test@example.com', password: 'wrong' }),
@@ -33,7 +36,7 @@ describe('AuthService', () => {
     const auth = new AuthService();
     auth.signup({
       email: 'dup@example.com',
-      password: 'secret123',
+      password: 'test passphrase 123',
       city: 'Mumbai',
       diet: 'nonveg',
     });
@@ -41,7 +44,7 @@ describe('AuthService', () => {
     expect(() =>
       auth.signup({
         email: 'dup@example.com',
-        password: 'secret123',
+        password: 'test passphrase 123',
         city: 'Mumbai',
         diet: 'nonveg',
       }),

@@ -322,6 +322,51 @@ test('browser sessions are HTTP-only and restricted to the same origin and owner
   assert.deepEqual(await (await request('orders', {}, cookie)).json(), { orders: [] });
   const logout = await request('logout', {}, cookie);
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/i);
+  assert.equal((await request('profile', {}, cookie)).status, 401);
+  assert.equal((await request('cart', {}, cookie)).status, 401);
+});
+
+test('saved accounts isolate carts, orders, sessions and failed logins', async () => {
+  const request = (action, data, cookie = '', marker = '') => fetch(origin + '/api/web/' + action, {
+    method: 'POST', body: JSON.stringify(data), headers: {
+      Origin: origin, 'X-Twiggy': 'web', 'Content-Type': 'application/json',
+      ...(cookie && { cookie }), ...(marker && { 'X-Twiggy-Session': marker }),
+    },
+  });
+  const sign = async (email, previous) => {
+    const res = await request('signup', {
+      email, password: 'isolated-test-only', diet: 'veg', city: 'Bengaluru',
+      address: 'Test address', defaultBudget: 5000, allergens: [],
+    }, previous);
+    assert.equal(res.status, 200);
+    return { cookie: res.headers.get('set-cookie').split(';')[0], marker: res.headers.get('x-twiggy-session') };
+  };
+  const a = await sign('first@example.com');
+  const b = await sign('second@example.com');
+  const chatAs = async (message, prior) => {
+    const res = await request('chat', prior ? nextTurn(prior, message) : { message }, a.cookie, a.marker);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const menu = await chatAs('Show menu R001');
+  const added = await chatAs('Add D0001', menu);
+  assert.equal((await (await request('cart', {}, b.cookie)).json()).items.length, 0);
+  const placed = await chatAs('yes', await chatAs('checkout', added));
+  assert.equal(placed.checkout.stage, 'placed');
+  assert.equal((await (await request('orders', {}, a.cookie)).json()).orders.length, 1);
+  assert.deepEqual(await (await request('orders', {}, b.cookie)).json(), { orders: [] });
+  assert.equal((await request('cancel', { id: placed.checkout.order_id }, b.cookie)).status, 404);
+  assert.equal((await request('update', { address: 'Wrong tab' }, b.cookie, a.marker)).status, 412);
+  const wrong = await request('login', { email: 'first@example.com', password: 'wrong' }, b.cookie);
+  assert.equal(wrong.status, 401);
+  assert.equal(wrong.headers.get('set-cookie'), null);
+  assert.equal((await (await request('profile', {}, b.cookie)).json()).email, 'second@example.com');
+  const switched = await request('login', { email: 'first@example.com', password: 'isolated-test-only' }, b.cookie);
+  assert.equal(switched.status, 200);
+  assert.equal((await request('orders', {}, b.cookie)).status, 401);
+  assert.equal((await request('logout', {}, a.cookie)).status, 200);
+  assert.equal((await request('orders', {}, a.cookie)).status, 401);
+  assert.equal((await request('orders', {}, switched.headers.get('set-cookie').split(';')[0])).status, 200);
 });
 
 test('plain order requests look up dishes without Gemini or premature checkout', async () => {

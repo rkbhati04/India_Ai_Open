@@ -730,6 +730,56 @@ dialog .search {
   border-radius: 8px;
   padding: 7px 12px;
 }
+.authTabs {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr;
+  background: #f6ecdf;
+  border-radius: 14px;
+  padding: 4px;
+}
+.authTabs button {
+  border-radius: 11px;
+  padding: 10px 4px;
+}
+.authTabs button[aria-pressed='true'] {
+  background: white;
+  color: var(--accent);
+  box-shadow: 0 1px 4px #673b2020;
+}
+.authNote {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.passwordField { position: relative; }
+.settings .passwordField input:not([type='checkbox']) { padding-right: 46px; }
+.passwordField button {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 44px;
+  height: 44px;
+  color: var(--muted);
+}
+.passwordField + small { margin-top: 6px; font-weight: 400; }
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.profileDetails {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px 18px;
+  padding: 18px 0;
+  margin: 18px 0;
+  border-block: 1px solid var(--line);
+  font-size: 14px;
+}
+.profileDetails dt { color: var(--muted); }
+.profileDetails dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.authNote + .primary { margin-top: 18px; }
 .settings {
   display: grid;
   gap: 14px;

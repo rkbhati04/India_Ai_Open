@@ -32,8 +32,8 @@ export class DbAuthService {
     if (!email || !email.includes('@')) {
       throw new AuthError('Valid email is required.', 400);
     }
-    if (!input.password || input.password.length < 6) {
-      throw new AuthError('Password must be at least 6 characters.', 400);
+    if (!input.password || input.password.length < 15) {
+      throw new AuthError('Password must be at least 15 characters.', 400);
     }
 
     assertValidDiet(input.diet);
@@ -114,6 +114,10 @@ export class DbAuthService {
 
     const token = await this.issueToken(user.id);
     return { user, token };
+  }
+
+  async revokeToken(token: string): Promise<void> {
+    await this.pool.query('delete from api_tokens where token_hash = $1', [hashApiToken(token.trim())]);
   }
 
   async lookupToken(token: string | undefined): Promise<UserProfile | null> {

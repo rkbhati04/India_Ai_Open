@@ -16,7 +16,16 @@ On 24 December a fresh Chrome session completed this flow on Vercel through Rend
 
 **Deployment scope.** Menu browsing, direct dish and dietary meal requests, order review and tracking work without a model key. The Gemini production secret is configured. Model inference remains unverified on Vercel. Tool progress streams during processing. The final answer appears after validation. The [live Gemini evaluation](genie/evals/live.json) used local commerce services.
 
-**Hosting.** For Twiggy, install from the root lockfile, set `DATABASE_URL` privately, seed PostgreSQL once and run `node --import tsx src/server/index.ts`. For Genie deploy the `genie/` Next.js app with its own lockfile. Set `TWIGGY_BASE_URL=https://india-ai-open.onrender.com` and configure `GEMINI_API_KEY` only as a server-side secret. Check [Genie liveness](https://twiggy-genie-ochre-mu.vercel.app/api/health) separately from Twiggy health. The current frontend is a CLI deployment. Publishing a Git commit alone does not update it.
+**Hosting.** For Twiggy, install from the root lockfile, set `DATABASE_URL` privately, seed PostgreSQL once and run `node --import tsx src/server/index.ts`. For Genie deploy the `genie/` Next.js app with its own lockfile. Set `TWIGGY_BASE_URL=https://india-ai-open.onrender.com` and configure `GEMINI_API_KEY` only as a server-side secret. Check [Genie liveness](https://twiggy-genie-ochre-mu.vercel.app/api/health) separately from Twiggy health. The owner connected Vercel to GitHub. Deploy Twiggy first for the logout endpoint, then check that Vercel built the same commit from `genie/`. No database migration is needed for these changes.
+
+### Account, search and checkout checks
+
+- Desktop keeps **Orders** in the header and the account in the sidebar. On mobile open the chats drawer for both. Guests have separate carts and chats. To keep your own history, choose **Create an account** and set a delivery address, diet, allergens and budget. Sign out on shared devices. Email identifies the account without proving mailbox ownership.
+- In Delhi try “suggest good biryani”, then “show menu for Biryani Express 93”. The first request has no matching dishes in the supplied city catalog. Only the second asks for the venue menu. Try Mumbai during opening hours to see biryani dishes.
+- At 12:21 IST an 18:00–02:00 venue cannot take a Dabeli order, even with a budget override. Choose another open venue in **Browse menu**. The server rechecks availability before committing.
+- Tests use a fixed 19:00 IST availability clock for general fixtures, plus specific boundary cases. The running server uses real time. Fixture evaluation scores do not predict catalog availability at every hour.
+
+Account handling follows [OWASP session management guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) and [authentication guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html). See [MDN on BroadcastChannel](https://developer.mozilla.org/en-US/docs/Web/API/Broadcast_Channel_API) for the tab notification mechanism.
 
 ## Components
 

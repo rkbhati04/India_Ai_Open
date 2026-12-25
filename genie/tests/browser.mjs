@@ -102,6 +102,13 @@ test('desktop and mobile checkout in an isolated session', async () => {
       const shot = (name) => page.screenshot({ path: join(tmpdir(), 'twiggy-' + name + width + '.png') });
       await page.goto(origin, { waitUntil: 'networkidle' });
       await shot('home');
+      if (mobile) {
+        await click('Open chats');
+        const drawer = page.getByRole('dialog');
+        assert.equal(await drawer.getByRole('button', { name: 'Account' }).count(), 1);
+        assert.equal(await drawer.getByRole('button', { name: 'My orders' }).count(), 1);
+        await click('Close');
+      }
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await click('Dosa');
       await page.locator('.dish button').first().waitFor();
@@ -128,7 +135,8 @@ test('desktop and mobile checkout in an isolated session', async () => {
 test('account creation, preference editing, sign out and sign in', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {
-    const page = await browser.newPage();
+    const context = await browser.newContext();
+    const page = await context.newPage();
     page.setDefaultTimeout(12000);
     const click = (name) => page.getByRole('button', { name, exact: true }).first().click();
     const fill = async () => {
@@ -136,6 +144,8 @@ test('account creation, preference editing, sign out and sign in', async () => {
       await page.getByLabel('Password').fill('test-account-only');
     };
     await page.goto(origin, { waitUntil: 'networkidle' });
+    assert.equal(await page.getByRole('button', { name: 'Account' }).count(), 1);
+    assert.equal(await page.getByRole('button', { name: /^(My orders|Orders)$/ }).count(), 1);
     await click('Account');
     await click('Create an account');
     await fill();
@@ -149,10 +159,20 @@ test('account creation, preference editing, sign out and sign in', async () => {
       .getByText(/650 budget/)
       .first()
       .waitFor();
+    const otherTab = await context.newPage();
+    await otherTab.goto(origin, { waitUntil: 'networkidle' });
+    await otherTab.getByText('No peanut').first().waitFor();
     await click('Account');
+    await page.getByRole('dialog').getByText('browser@example.com', { exact: true }).waitFor();
     await click('Sign out');
+    await otherTab.getByText('Save your chats', { exact: true }).waitFor();
+    await otherTab.close();
     await page.getByText('Save your chats', { exact: true }).waitFor();
     await click('Account');
+    await fill();
+    await page.getByLabel('Password').fill('wrong');
+    await click('Sign in');
+    await page.getByRole('dialog').getByText('Invalid email or password.').waitFor();
     await fill();
     await click('Sign in');
     await page

@@ -90,8 +90,8 @@ export class AuthService {
     if (!email || !email.includes('@')) {
       throw new AuthError('Valid email is required.', 400);
     }
-    if (!input.password || input.password.length < 6) {
-      throw new AuthError('Password must be at least 6 characters.', 400);
+    if (!input.password || input.password.length < 15) {
+      throw new AuthError('Password must be at least 15 characters.', 400);
     }
     if (this.userIdByEmail.has(email)) {
       throw new AuthError('An account with this email already exists.', 409);
@@ -158,6 +158,10 @@ export class AuthService {
     this.usersById.set(user.id, user);
     const token = this.issueToken(user.id);
     return { user: toPublicProfile(user), token };
+  }
+
+  revokeToken(token: string): void {
+    this.userIdByToken.delete(token.trim());
   }
 
   authenticateToken(token: string | undefined): UserProfile | null {

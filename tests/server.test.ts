@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/server/index.js';
 
-describe('POST /api/eval/token rate limit', () => {
+describe('Account and guest request limits', () => {
   let server: Server;
   let base: string;
   let previousDatabaseUrl: string | undefined;
@@ -26,6 +26,18 @@ describe('POST /api/eval/token rate limit', () => {
     if (previousDatabaseUrl !== undefined) {
       process.env.DATABASE_URL = previousDatabaseUrl;
     }
+  });
+
+  it('limits parallel sign-in failures for one email without blocking other accounts', async () => {
+    const login = (email: string) => fetch(base + '/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password: 'incorrect fixture' }),
+    });
+    const attempts = await Promise.all(Array.from({ length: 9 }, (_, i) =>
+      login(i % 2 ? 'Fixture@example.com' : 'fixture@example.com')));
+    expect(attempts.filter(r => r.status === 401)).toHaveLength(8);
+    expect(attempts.filter(r => r.status === 429 && r.headers.has('retry-after'))).toHaveLength(1);
+    expect((await login('unrelated@example.com')).status).toBe(401);
   });
 
   it('allows 30 requests per minute per IP, then returns 429 and resets for another IP', async () => {

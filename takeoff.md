@@ -303,3 +303,7 @@ Why: The Mumbai Dabeli order was allowed outside 18:00–02:00 IST after budget 
 ## D-074 | 2026-12-25 12:30 IST | Owner | Accepted
 Decision: Match food requests against dishes. Require the complete restaurant name for a named menu. Keep deliberate directory choices and explicit contextual menu follow-ups.
 Why: A biryani search exposed unrelated dishes because it matched a restaurant name.
+
+## D-075 | 2026-12-25 12:37 IST | Owner | Accepted
+Decision: Remove duplicate navigation, distinguish guest and saved accounts and enforce cart and order ownership across sign-in and sign-out.
+Why: The owner questioned account access. Password verification already existed but browser logout left the bearer token valid. No mailbox verification service was added.

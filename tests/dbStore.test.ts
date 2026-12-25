@@ -144,6 +144,10 @@ class FakePgPool implements PoolLike {
           return ok([]);
         }
 
+        if (sql.startsWith('delete from api_tokens')) {
+          pool.tokens.delete(params[0] as string);
+          return ok([]);
+        }
         if (sql.includes('from api_tokens')) {
           const tokenHash = params[0] as string;
           const t = pool.tokens.get(tokenHash);
@@ -252,15 +256,18 @@ describe('DbAuthService & withUser', () => {
 
     const signed = await auth.signup({
       email: 'db@example.com',
-      password: 'password123',
+      password: 'test passphrase 123',
       city: 'Mumbai',
       diet: 'jain',
     });
     const logged = await auth.login({
       email: 'db@example.com',
-      password: 'password123',
+      password: 'test passphrase 123',
     });
     expect(logged.user.id).toBe(signed.user.id);
+    await auth.revokeToken(signed.token);
+    expect(await auth.lookupToken(signed.token)).toBeNull();
+    expect((await auth.lookupToken(logged.token))?.id).toBe(signed.user.id);
   });
 
   it('recovers checkout stages and a single receipt across fresh service instances', async () => {

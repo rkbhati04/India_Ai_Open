@@ -66,7 +66,8 @@ The cart hash covers restaurant, dish IDs, quantities, prices, total, address, c
 
 ## 5. REST API
 
-- `POST /api/auth/signup`, `POST /api/auth/login`
+- `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout` (revoke the current bearer token, 204)
+- New passwords require 15–256 characters. Existing passwords remain valid for login. After eight unsuccessful attempts per normalized email within one minute, this process returns 429 with Retry-After. A successful login clears the counter. The demo uses email as an account identifier and does not verify mailbox ownership.
 - `GET` / `PATCH /api/profile`
 - `POST /api/eval/token`: `{diet, allergens, city, budget}` → `{token}`; rate limited, but must stay open to graders
 - `GET /api/restaurants` (search filters), `GET /api/restaurants/:id/menu`

@@ -19,7 +19,9 @@ flowchart LR
 
 ### Browser client (Phase 4.6)
 
-Next serves the ordering interface at `/`. Browser requests use same-origin POST actions under `/api/web/[action]` with the X-Twiggy header. The server exchanges login, signup or guest credentials for an HTTP-only, SameSite Strict session cookie with a one-day lifetime. HTTPS sets the Secure flag. Sign out clears the cookie. The existing direct bearer APIs remain available.
+Next serves the ordering interface at `/`. Browser requests use same-origin POST actions under `/api/web/[action]` with the X-Twiggy header. The server exchanges login, signup or guest credentials for an HTTP-only, SameSite Strict session cookie for the browser session. HTTPS sets the Secure flag. Browser session restore can preserve cookies, so sign out on shared devices. Sign-out revokes that token on Twiggy before clearing the cookie. A successful account switch revokes the previous token. A failed login leaves the current session alone. Other devices retain their own tokens.
+
+Genie tags requests with a non-secret marker derived from the session. A tab that sends an old marker after an account switch receives HTTP 412 before a write can run. A BroadcastChannel refreshes other tabs without sharing credentials. Authorization always comes from the bearer token, even if a client omits the marker. The existing direct bearer APIs remain available.
 
 The browser can request chat turns, cart reads, history, account settings, order history and cancellation. Placement always passes through the chat approval gate. Photo shortcuts issue deterministic menu searches via MCP. Free-text requests can use Gemini. React renders dish and restaurant text as plain text. The cart refreshes after a turn, a chat switch or a window focus event. The order list polls while open. The browser requests application/x-ndjson for chat. It receives tool progress immediately and the validated final reply as one event. Other clients retain JSON responses. Model tokens are buffered.
 

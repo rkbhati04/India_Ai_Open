@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { mcpEndpoint, viewCart, InvalidToken } from '../../../../server/twiggy';
@@ -29,14 +30,28 @@ async function readyForGuest(signal: AbortSignal) {
   return false;
 }
 
+// A tab marker is never a credential. The HTTP-only cookie still authenticates every request.
+function marker(token: string) {
+  return token ? createHash('sha256').update('twiggy-tab:' + token).digest('hex').slice(0, 32) : 'anonymous';
+}
+
+async function revoke(token: string, signal: AbortSignal) {
+  const result = await fetch(new URL('/api/auth/logout', mcpEndpoint()), {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token },
+    cache: 'no-store', redirect: 'error', signal,
+  });
+  if (!result.ok && result.status !== 401) throw new Error('Could not revoke session');
+}
+
 function session(req: NextRequest, token = '') {
   const res = json({ ok: true });
+  res.headers.set('X-Twiggy-Session', marker(token));
   res.cookies.set(cookie, token, {
     httpOnly: true,
     sameSite: 'strict',
     path: '/',
     secure: req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https',
-    maxAge: token ? 86400 : 0,
+    ...(token ? {} : { maxAge: 0 }),
   });
   return res;
 }
@@ -52,12 +67,27 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     req.headers.get('x-twiggy') !== 'web'
   )
     return json({ error: 'Invalid origin' }, 403);
-  if (action === 'logout') return session(req);
+  const token = req.cookies.get(cookie)?.value;
+  const expected = req.headers.get('x-twiggy-session');
+  if (expected && expected !== marker(token ?? '')) {
+    return json({ error: 'Account changed in another tab. Reload to continue.' }, 412);
+  }
+  if (action === 'logout') {
+    try {
+      if (token) await revoke(token, req.signal);
+      return session(req);
+    } catch {
+      return json({ error: 'Sign-out did not finish. Please try again.' }, 503);
+    }
+  }
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== 'object') return json({ error: 'Invalid input' }, 400);
-  const token = req.cookies.get(cookie)?.value;
   const auth = ['login', 'signup', 'guest'].includes(action);
-  if (!token && !auth) return json({ error: 'Sign in to continue.' }, 401);
+  if (!token && !auth) {
+    const res = json({ error: 'Sign in to continue.' }, 401);
+    res.headers.set('X-Twiggy-Session', marker(''));
+    return res;
+  }
   const opts = {
     'Content-Type': 'application/json',
     ...(!auth && token ? { Authorization: 'Bearer ' + token } : {}),
@@ -103,8 +133,14 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     });
     const data = await response.json();
     if (!response.ok) return json({ error: data.error || 'Request failed' }, response.status);
-    if (auth) return session(req, z.string().min(1).parse(data.token));
-    return json(data);
+    if (auth) {
+      const nextToken = z.string().min(1).parse(data.token);
+      if (token && token !== nextToken) await revoke(token, req.signal);
+      return session(req, nextToken);
+    }
+    const result = json(data);
+    if (action === 'profile' && token) result.headers.set('X-Twiggy-Session', marker(token));
+    return result;
   } catch (err) {
     return err instanceof InvalidToken
       ? json({ error: 'Please sign in again.' }, 401)

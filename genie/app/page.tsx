@@ -25,6 +25,8 @@ import {
   Wallet,
   X,
   ShieldCheck,
+  Eye,
+  EyeOff,
   Flame,
   Timer,
 } from 'lucide-react';
@@ -129,12 +131,22 @@ class ApiError extends Error {
     super(message);
   }
 }
+let tabSession = '';
+let accountEvents: BroadcastChannel | undefined;
 async function api<T>(name: string, data: object = {}, progress?: (step: string) => void): Promise<T> {
   const res = await fetch('/api/web/' + name, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Twiggy': 'web', ...(progress && { Accept: 'application/x-ndjson' }) },
+    headers: { 'Content-Type': 'application/json', 'X-Twiggy': 'web', ...(tabSession && { 'X-Twiggy-Session': tabSession }), ...(progress && { Accept: 'application/x-ndjson' }) },
     body: JSON.stringify(data),
   });
+  if (res.status === 412) {
+    window.location.reload();
+    throw new ApiError('Your account changed. Refreshing…', 412);
+  }
+  if (res.ok && res.headers.has('X-Twiggy-Session')) {
+    tabSession = res.headers.get('X-Twiggy-Session')!;
+    if (name !== 'profile') accountEvents?.postMessage('changed');
+  } else if (name === 'profile' && res.status === 401) tabSession = res.headers.get('X-Twiggy-Session') ?? '';
   if (progress && res.body && res.headers.get('content-type')?.includes('ndjson')) {
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = '';
@@ -185,6 +197,7 @@ function Dialog({ title, close, children }: { title: string; close: () => void; 
 }
 
 export default function Home() {
+  const [visiblePassword, setVisiblePassword] = useState(false);
   const [user, setUser] = useState<Profile>();
   const profile = user ?? defaults;
   const [cart, setCart] = useState<Cart>({ items: [], total: 0, eta_mins: null });
@@ -207,6 +220,7 @@ export default function Home() {
 
   function open(name?: Panel) {
     setError('');
+    setVisiblePassword(false);
     setPanel(name);
   }
   function reset() {
@@ -235,8 +249,8 @@ export default function Home() {
     try {
       await work();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401 && user) clear();
-      if (e instanceof ApiError && e.status === 409) {
+      if (e instanceof ApiError && e.status === 401 && user && panel !== 'login') clear();
+      if (e instanceof ApiError && e.status === 409 && panel !== 'signup') {
         setReview(undefined);
         await refresh().catch(() => {});
       }
@@ -246,6 +260,15 @@ export default function Home() {
       setPending('');
     }
   }
+  useEffect(() => {
+    if (!('BroadcastChannel' in window)) return;
+    accountEvents = new BroadcastChannel('twiggy-account');
+    accountEvents.onmessage = () => window.location.reload();
+    return () => {
+      accountEvents?.close();
+      accountEvents = undefined;
+    };
+  }, []);
   useEffect(() => {
     void run(async () => {
       try {
@@ -377,7 +400,7 @@ export default function Home() {
   const checkoutPreview = review?.preview;
   const updating = checkoutPreview?.related?.decision === 'update';
   const login = panel === 'login';
-  const accountName = user?.email?.split('@')[0] ?? 'Guest';
+  const accountName = user?.email ?? 'Guest session';
   const recent = (
     <>
       <button
@@ -412,17 +435,20 @@ export default function Home() {
           <SlidersHorizontal />
           Genie preferences
         </button>
-        <button onClick={() => open('orders')}>
-          <ReceiptText />
-          My orders
-        </button>
-        <button className="account" onClick={() => open(user ? 'profile' : 'login')}>
+        {panel === 'history' && (
+          <button onClick={() => open('orders')}>
+            <ReceiptText />
+            My orders
+          </button>
+        )}
+        <button className="account" aria-label="Account" disabled={busy}
+          title={user?.email} onClick={() => open(user ? 'profile' : 'login')}>
           <span className="avatar">
             <UserRound />
           </span>
           <span>
             {user ? accountName : 'Sign in'}
-            <small>{user ? profile.city : 'Save your chats'}</small>
+            <small>{user?.email ? 'Signed in · ' + profile.city : user ? 'Sign in or create account' : 'Save your chats'}</small>
           </span>
           <ChevronRight />
         </button>
@@ -561,9 +587,6 @@ export default function Home() {
           <button onClick={() => open('orders')}>
             <ReceiptText />
             Orders
-          </button>
-          <button className="avatar" aria-label="Account" onClick={() => open(user ? 'profile' : 'login')}>
-            <UserRound />
           </button>
         </nav>
         <button className="mobile cartIcon" aria-label="Open cart" onClick={() => open('cart')}>
@@ -909,17 +932,26 @@ export default function Home() {
           )}
           {panel === 'profile' && (
             <>
-              <p>
-                {profile.email || 'Guest session'} &middot; {profile.city}
-              </p>
-              <p>{profile.address}</p>
-              {!profile.email && <small>Signing out or switching accounts ends this guest session.</small>}
+              <div className="identity">
+                <span className="avatar"><UserRound /></span>
+                <div>
+                  <small>{profile.email ? 'Signed in as' : 'Browsing as a guest'}</small>
+                  <strong>{profile.email || 'Guest session'}</strong>
+                </div>
+              </div>
+              <dl className="profileDetails">
+                <dt>Deliver to</dt><dd>{profile.address} · {profile.city}</dd>
+                <dt>Diet</dt><dd>{diets[profile.diet]}</dd>
+                <dt>Allergens</dt><dd>{profile.allergens.map(a => a.replace('_', ' ')).join(', ') || 'None selected'}</dd>
+                <dt>Budget</dt><dd>{money(profile.defaultBudget)}</dd>
+              </dl>
+              {!profile.email && <p className="authNote">Guest carts and chats stay separate from saved accounts. Switching accounts ends this guest session.</p>}
               <button className="primary" onClick={() => open('preferences')}>
                 Edit preferences
               </button>
               {!profile.email && (
                 <button className="link" onClick={() => open('login')}>
-                  Switch to a saved account
+                  Sign in or create account
                 </button>
               )}
               <button
@@ -941,20 +973,35 @@ export default function Home() {
               {panel === 'preferences' && speechPack.control}
               {panel !== 'preferences' && (
                 <>
+                  <div className="authTabs">
+                    <button type="button" aria-pressed={login} disabled={busy} onClick={() => open('login')}>
+                      Log in
+                    </button>
+                    <button type="button" aria-pressed={!login} disabled={busy} onClick={() => open('signup')}>
+                      Create an account
+                    </button>
+                  </div>
+                  <p className="authNote">{user && !user.email
+                    ? 'Your guest cart and chats will end when you switch accounts.'
+                    : login ? 'Access your saved chats, orders and delivery preferences.' : 'Set up your own delivery profile and order history.'}</p>
                   <label>
                     Email
-                    <input name="email" type="email" autoComplete="email" required />
+                    <input name="email" type="email" autoComplete="username" placeholder="you@example.com" required />
                   </label>
-                  <label>
-                    Password
-                    <input
-                      name="password"
-                      type="password"
-                      minLength={6}
-                      required
-                      autoComplete={login ? 'current-password' : 'new-password'}
-                    />
-                  </label>
+                  <div>
+                    <label htmlFor="account-password">Password</label>
+                    <div className="passwordField">
+                      <input id="account-password" name="password"
+                        type={visiblePassword ? 'text' : 'password'}
+                        minLength={login ? 1 : 15} maxLength={login ? undefined : 256}
+                        required autoComplete={login ? 'current-password' : 'new-password'} />
+                      <button type="button" aria-label={visiblePassword ? 'Hide passphrase' : 'Show passphrase'}
+                        onClick={() => setVisiblePassword(value => !value)}>
+                        {visiblePassword ? <EyeOff /> : <Eye />}
+                      </button>
+                    </div>
+                    {!login && <small>Use at least 15 characters. A few unrelated words work well.</small>}
+                  </div>
                 </>
               )}
               {!login && (
@@ -1019,11 +1066,6 @@ export default function Home() {
               <button className="primary" disabled={busy}>
                 {login ? 'Sign in' : panel === 'signup' ? 'Create account' : 'Save preferences'}
               </button>
-              {panel !== 'preferences' && (
-                <button type="button" className="link" onClick={() => open(login ? 'signup' : 'login')}>
-                  {login ? 'Create an account' : 'Already registered? Sign in'}
-                </button>
-              )}
             </form>
           )}
         </Dialog>
