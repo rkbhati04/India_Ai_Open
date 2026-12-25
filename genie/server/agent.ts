@@ -51,7 +51,13 @@ const orderOutput = z.object({
 type ReadTool = 'search_restaurants' | 'get_menu' | 'view_cart' | 'track_order';
 type Trace = { tool: ReadTool | 'add_to_cart'; input: Record<string, unknown>; ok: boolean }[];
 
-function readTools(client: Client, trace: Trace, signal: AbortSignal, state: Memory, choices: Choice[], cart: z.infer<typeof cartSchema>) {
+// Match complete names, including the catalog number (9 must not match 93).
+function namesVenue(message: string, name: string) {
+  const words = (s: string) => ' ' + s.toLowerCase().replace(/\s+/g, ' ').trim() + ' ';
+  return words(message.replace(/[.,!?]/g, ' ')).includes(words(name));
+}
+
+function readTools(message: string, client: Client, trace: Trace, signal: AbortSignal, state: Memory, choices: Choice[], cart: z.infer<typeof cartSchema>) {
   async function read(name: ReadTool, args: Record<string, unknown>, schema: z.ZodType) {
     // Also bound parallel calls within a single model step.
     if (trace.length >= 4 || signal.aborted) throw new Error('Tool budget exhausted');
@@ -67,6 +73,9 @@ function readTools(client: Client, trace: Trace, signal: AbortSignal, state: Mem
       const groups = name === 'search_restaurants' ? searchOutput.parse(output).restaurants
         : [menuGroup(menuOutput.parse(output))];
       for (const group of groups) {
+        const menuLookup = name === 'get_menu' ||
+          (typeof args.query === 'string' && args.query.toLowerCase() === group.name.toLowerCase());
+        if (menuLookup && !namesVenue(message, group.name)) continue;
         for (const d of group.dishes) {
           if (d.eta_mins <= (state.constraints.max_eta_mins ?? Infinity)) {
             choices.push({ dish_id: d.dish_id, price: d.price, name: d.name, spice_level: d.spice_level,
@@ -173,6 +182,10 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     const ordinal = message.match(/^(?:please )?(?:place (?:an? |the )?order for|order) (?:the )?((?:option|item) \d+|\d+(?:st|nd|rd|th) (?:item|option)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) (?:item|option))(?: please)?[.!]?$/i);
     const resolve = () => resolveAction(ordinal ? 'add ' + ordinal[1] : command, cart, displayed, state.lastDishId, state.pending, state.previousLists);
     const menuRequest = message.match(/^Show menu (R\d{3})$/i);
+    const namedMenu = message.trim().match(/^(?:(?:show(?: me)? (?:the )?)?menu (?:for |of |at |from )?)?([a-z][a-z &'\-]+ \d{1,3})[.!?]?$/i);
+    const namedVenue = namedMenu && !/^(?:order|add|change|set|make|remove|under|suggest|find|recommend|browse|option|item|show|increase|decrease)\b/i.test(namedMenu[1])
+      && !/\b(?:under|below|within|budget|rs|inr|to|by|for)\b/i.test(namedMenu[1])
+      ? namedMenu[1].replace(/\s+/g, ' ') : undefined;
     const venueQuestion = (cart.restaurant_id || displayed.length || /\b(?:this|that|they|iss?|cart)\b/i.test(message)) && !menuRequest && !/^Browse menu\b/i.test(message) &&
       /\b(?:menu|what else|aur kya|they serve|this place|this restro|this restaurant)\b/i.test(message);
     let action = venueQuestion || menuRequest ? { kind: 'none' as const } : resolve();
@@ -200,10 +213,10 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     const checkout = relaxing || declined ? undefined : await handleCheckout(client, session, message, checkoutTrace, action.kind !== 'none');
     const paused = !!checkout && 'interrupted' in checkout;
     const context = restaurantContext(cart.restaurant_id, displayed, paused);
-    const plan = !menuRequest && (paused || venueQuestion)
+    const plan = !menuRequest && !namedVenue && (paused || venueQuestion)
       ? await followup(message, recent, context, deadline) : undefined;
     if (declined) return finish('Kept your current cart. ' + describe(cart));
-    const hasRead = menuRequest || plan?.id || plan?.name || plan?.cart || plan?.clarify || plan?.craving;
+    const hasRead = namedVenue || menuRequest || plan?.id || plan?.name || plan?.cart || plan?.clarify || plan?.craving;
     if (checkout && (!paused || !hasRead)) {
       const { summary, ...response } = checkout;
       if (checkout.checkout.stage === 'placed' && checkoutTrace.some(t => t.tool === 'place_order')) {
@@ -310,17 +323,19 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       return finish(describe(cart));
     }
     let venue = menuRequest?.[1].toUpperCase() ?? plan?.id;
-    if (plan?.name) {
-      const args = { query: plan.name, open_only: true, temporary_filters: true, constraints: state.constraints, limit: 50 };
+    const requestedName = namedVenue ?? plan?.name;
+    if (requestedName) {
+      const args = { query: requestedName, open_only: true, temporary_filters: true, constraints: state.constraints, limit: 50 };
       const result = await client.callTool({ name: 'search_restaurants', arguments: args });
       trace.push({ tool: 'search_restaurants', input: args, ok: !result.isError });
       if (!result.isError) {
         const exact = searchOutput.parse(result.structuredContent).restaurants
-          .filter(r => r.name.toLowerCase() === plan.name!.toLowerCase());
+          .filter(r => r.name.toLowerCase() === requestedName.toLowerCase() && namesVenue(message, r.name));
         if (exact.length === 1) venue = exact[0].restaurant_id;
       }
     }
-    if (!venue && (plan?.clarify || plan?.name)) return finish('Which restaurant would you like the menu for?');
+    if (!venue && requestedName) return finish('No open restaurant matches that full name and your preferences. Try another restaurant in Browse menu.');
+    if (!venue && plan?.clarify) return finish('Which restaurant would you like the menu for?');
     if (venue) {
       const args = { restaurant_id: venue, temporary_filters: true,
         safe_only: true, constraints: state.constraints, max_price: state.constraints.max_total };
@@ -518,7 +533,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         'Pass all dietary, allergy, price and ETA filters. Never relax restrictions. ' +
         'Search using singular dish names without quantities. Use cuisine for broad categories, min_spice 3 for spicy, and the exact venue name for restaurant requests. Use plain language, rupee prices and estimated delivery times in minutes. Avoid jargon like ETA. Read the live cart for cart questions. Resolve restaurant references using restaurantContext.current or restaurantContext.cart. Ask if unclear.',
       prompt: JSON.stringify({ recent, restaurantContext: context, preferences, constraints: state.constraints, recommendations: state.recommendations, message }),
-      tools: readTools(client, trace, deadline, state, choices, cart),
+      tools: readTools(message, client, trace, deadline, state, choices, cart),
       stopWhen: [
         stepCountIs(4),
         // The host renders search results, including empty lists. A second
@@ -541,7 +556,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
     let reply = result.text.trim();
     if (trace.some(t => t.tool === 'search_restaurants' || t.tool === 'get_menu')) {
       // Render the exact list used by ordinal references. Prefer named restaurants.
-      const named = choices.filter(d => message.toLowerCase().includes(d.restaurant.toLowerCase()));
+      const named = choices.filter(d => namesVenue(message, d.restaurant));
       const limit = message.match(/\b(?:show|suggest|find)(?: me)? (one|two|three|[1-9])\b/i)?.[1].toLowerCase();
       const count = ['','one','two','three'].indexOf(limit ?? '');
       const size = count > 0 ? count : Number(limit) || 5;

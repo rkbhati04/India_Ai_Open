@@ -23,7 +23,9 @@ export function dishRequest(message: string, choices: Choice[]) {
   // rememberRestrictions reads the original message before dish extraction.
   // Only strip a trailing money limit. Keep time, exclusions and venues intact.
   const food = text.replace(/ (?:under|below|within|up to|at most) (?:rs\.? *|inr *|\u20b9 *)?[1-9]\d*(?:,\d{3})*(?: rupees)?(?: please)?$/, '');
-  const order = food.match(/^(?:please )?(?:order|bring me|get me|i(?:'d like| want)(?: to order| to eat)?|can i (?:get|have)) (?:me )?(.{1,90}?)(?: please)?$/);
+  const suggestion = food.match(/^(?:please )?(?:suggest|recommend|find)(?: me)? (?:some |a )?(?:good |great |best |tasty )?([a-z -]+?)(?: please)?[?]?$/);
+  const order = suggestion ?? food.match(/^(?:please )?(?:order|bring me|get me|i(?:'d like| want)(?: to order| to eat)?|can i (?:get|have)) (?:me )?(.{1,90}?)(?: please)?$/);
+  if (suggestion && /\b(?:menu|restaurant|restaurants|cuisine|near|nearby|rated|rating|minutes|options|dishes|food|meals|usual|preferences|favorites|favourites|veg|vegetarian|nonveg|jain)\b/.test(suggestion[1])) return;
   if (!order || /\b(under|without|with|from|below|within|over|status|history|again|and|or|less|more|except|avoid|allergic|budget|no|not|only|just|instead|healthy|light|something|anything|option|item|it|this|that|cancel|checkout|previous|same|usual)\b/.test(order[1])) return;
   const parts = order[1].replace(/^(?:an?|some) /, '').split(' ');
   const start = number(parts[0]), end = number(parts.at(-1)!);

@@ -109,6 +109,10 @@ All tools use strict schemas. Service errors contain `code` and `message`. The M
 | `track_order` | `order_id` | status, ETA, timeline, items |
 | `cancel_order` | `order_id`, `reason?` | `CANCELLED`, or error if too late |
 
+Search matches dish names by substring. Only a complete restaurant name including its number can match a venue by name, ignoring case. Use the separate cuisine filter for cuisine searches. Genie also accepts directory selections and unambiguous references to a previously chosen restaurant.
+
+**Catalog example.** In the supplied Delhi catalog, Biryani Express 93 has no biryani, and there are zero biryani dishes across open Delhi venues. “Suggest good biryani” therefore returns no matches. The same Mumbai request can return matching biryani dishes during service hours. “Show menu for Biryani Express 93” requests the Delhi venue explicitly.
+
 For MCP search and menu, `temporary_filters: true` applies supplied constraints to this lookup without saving them on the cart. Existing profile and cart safety rules still apply. Omit the flag for persistent chat constraints.
 
 Spice levels range from 0 through 5. Search and menu accept `min_spice`, its legacy alias `min_spice_level` and `max_spice_level`. `min_spice` takes precedence. Conflicting top-level and nested diets are rejected. Tracking returns `timeline` entries with `status` and `at`, plus the same line-item fields as the cart.

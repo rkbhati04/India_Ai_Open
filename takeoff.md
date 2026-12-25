@@ -299,3 +299,7 @@ Why: The Chaat Hub 1 screenshot showed two distinct dosas and an unchanged total
 ## D-073 | 2026-12-25 12:27 IST | Owner | Accepted
 Decision: Replace the warning-only hours policy of D-009 and D-021. Block closed restaurants and direct users to dishes at other open restaurants.
 Why: The Mumbai Dabeli order was allowed outside 18:00–02:00 IST after budget approval.
+
+## D-074 | 2026-12-25 12:30 IST | Owner | Accepted
+Decision: Match food requests against dishes. Require the complete restaurant name for a named menu. Keep deliberate directory choices and explicit contextual menu follow-ups.
+Why: A biryani search exposed unrelated dishes because it matched a restaurant name.

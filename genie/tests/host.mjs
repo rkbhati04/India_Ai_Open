@@ -526,6 +526,37 @@ test('a named allergen conflict explains why before proposing any substitute', a
   assert.deepEqual((await (await fetch(origin + '/api/cart', { headers: h })).json()).items, []);
 });
 
+test('Delhi food suggestions match dishes and only a complete venue name opens its menu', async () => {
+  const signup = await fetch(backend + '/api/auth/signup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'dishes@example.com', password: 'isolated-test-only', city: 'Delhi', diet: 'nonveg' }),
+  });
+  assert.equal(signup.status, 201);
+  const h = { Authorization: 'Bearer ' + (await signup.json()).token };
+  const result = await turn(h, null, 'suggest good biryani');
+  assert.equal(result.tokens, 0);
+  assert.equal(result.trace[0].input.query, 'biryani');
+  assert.deepEqual(result.recommendations, []);
+  assert.match(result.reply, /No matches.*biryani/i);
+  const partial = await turn(h, result, 'Browse menu for Biryani Express');
+  assert.ok(partial.recommendations.every(d => /biryani express/i.test(d.name)));
+  const exact = await turn(h, partial, 'show menu for BIRYANI EXPRESS 93');
+  assert.equal(exact.trace.at(-1).tool, 'get_menu');
+  assert.ok(exact.recommendations.some(d => !/biryani/i.test(d.name)));
+  assert.ok(exact.recommendations.every(d => d.restaurant_id === 'R093'));
+  propose = () => [{ functionCall: { name: 'get_menu', args: { restaurant_id: 'R093' } } }];
+  const invented = await turn(h, null, 'can you look up Biryani Express?');
+  assert.deepEqual(invented.recommendations, []);
+  const moved = await fetch(backend + '/api/profile', {
+    method: 'PATCH', headers: { ...h, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ city: 'Mumbai' }),
+  });
+  assert.equal(moved.status, 200);
+  const available = await turn(h, null, 'suggest good biryani');
+  assert.ok(available.recommendations.length > 0);
+  assert.ok(available.recommendations.every(d => /biryani/i.test(d.name)));
+});
+
 test('add one more waits for a cart selection before writing', async () => {
   const h = await user('veg');
   const menu = await turn(h, null, 'Show menu R019');

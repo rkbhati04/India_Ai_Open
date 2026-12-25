@@ -453,10 +453,8 @@ export class CommerceService {
       }
 
       const dishes = this.catalog.dishesByRestaurantId.get(restaurant.id) ?? [];
-      const restaurantNameMatches =
-        !queryLower ||
-        restaurant.name.toLowerCase().includes(queryLower) ||
-        restaurant.cuisine.toLowerCase().includes(queryLower);
+      // A food term in a venue name must not admit its entire menu.
+      const restaurantNameMatches = restaurant.name.toLowerCase() === queryLower;
 
       const safeDishesWithEta: Array<{ dish: Dish; etaMinutes: number; distanceKm: number }> = [];
 
