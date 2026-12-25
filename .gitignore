@@ -8,3 +8,10 @@ dist/
 genie/next-env.d.ts
 genie/.env*
 !genie/.env.example
+# Local agent handoff and editor files (kept locally, not tracked)
+AGENTS.md
+context.md
+takeoff.md
+REVIEW.md
+PHASE3.md
+.cursor/

@@ -33,6 +33,22 @@ Account handling follows [OWASP session management guidance](https://cheatsheets
 2. **MCP server (`/mcp`):** Streamable HTTP, per-user bearer token, 8 typed tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 3. **Genie host:** Next.js server routes for health, authenticated cart reads and multi-turn chat via MCP. Includes profile settings, menu search, tool traces, a cart and order history.
 
+## Feature status
+
+| Area | Status | Notes |
+|---|---|---|
+| **M1** Auth & profile | Done | Signup, login, logout token revocation, profile (address, diet, allergens, budget), `/api/eval/token`, hashed expiring tokens, per-user isolation |
+| **M2** Commerce API | Done | REST parity with MCP, filters, per-dish ETA, restaurant & dish ratings, IST opening hours + live DB availability lock, elapsed-time order simulator |
+| **M3** MCP server (`/mcp`) | Done | Streamable HTTP, 8 typed tools, bearer auth, confirmation flow; verified with MCP Inspector CLI and Cursor Agent (Claude Desktop not tested) |
+| **M4** Genie web agent | Done | Multi-turn cart edits, single clarifying questions, mandatory preview + host-gated confirmation before `place_order`, dish ratings shown on cards |
+| **M5** Guardrails in code | Done | Allergen normalization & blocking, strict diet rules, closed-restaurant checks, `> ₹2,000` & over-budget approvals, restaurant `description` dropped |
+| **M6** Evals | Done | 40-intent runner: **35/40** live Gemini (0 violations, 0 502s), **36/40** offline (0 violations) |
+| **G1** Streaming + tool trace | Done | NDJSON tool progress + readable trace (final reply buffered until validation) |
+| **G2** Preference memory | Done (API/agent) | Delivered-order favorites & `"my usual"` work in the agent; not yet surfaced as a quick chip in the UI |
+| **G3** Live order tracking (SSE) | Done | `/api/tracking` SSE + `LiveOrder` shown on the active checkout turn (not in the Orders drawer) |
+| **Bonus** Hinglish & Voice | Built | Hinglish ordering and optional browser/on-device speech input; physical speaker playback pending verification |
+| **Bonus** Group orders | Deferred | Removed to keep scope clean before submission |
+
 ## Docs
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): components, trust model, confirmation flow, guardrails.
@@ -202,7 +218,7 @@ Genie asks for up to five interpretations of the audio. For a final result it ca
 
 ## AI usage log
 
-The [decision log](takeoff.md) records contributions and revisions. Gemini helped plan the layers and serves as Genie's runtime model. Claude helped design the approval gate and cart constraints. DeepSeek contributed REST routes and allergen aliases. Codex worked on the web agent, tests, evaluation, deployment and documentation. The host validates tool proposals and controls writes. The model cannot issue a placement directly.
+Multiple AI coding assistants were used during development and review, with all decisions, tests, and code verified by the owner. Gemini helped plan the layers and serves as Genie's runtime model (`gemini-3.5-flash-lite`). Claude helped design the approval gate, review guardrails, and refine cart constraints. DeepSeek contributed REST commerce routes and allergen aliases. Codex worked on the web agent, tests, evaluation harness, deployment, and documentation. Antigravity helped scaffold initial phases, add dish ratings, and finalize documentation and submission checks. The host validates all tool proposals and controls every write; the model cannot place an order directly.
 
 ## Eval results
 
