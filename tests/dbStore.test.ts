@@ -168,8 +168,8 @@ class FakePgPool implements PoolLike {
           return u ? ok([{ profile: u.profile } as unknown as R]) : ok([]);
         }
 
-        if (sql === "select data->'is_open' as available from restaurants where id = $1 for share") {
-          return ok([{ available: true } as unknown as R]);
+        if (sql === "select data->'is_open' as available, data->>'open_hours' as hours from restaurants where id = $1 for share") {
+          return ok([{ available: true, hours: '10:00-23:00' } as unknown as R]);
         }
         if (sql === 'select data from carts where user_id = $1') {
           const userId = params[0] as string;
@@ -269,7 +269,7 @@ describe('DbAuthService & withUser', () => {
       diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500,
     });
     const run = <T>(op: (svc: CommerceService) => T) =>
-      withUser(pool, new CommerceService(catalog), user.id, (_, svc) => op(svc));
+      withUser(pool, new CommerceService(catalog, { hoursClock: () => Date.parse('2026-12-25T19:00:00+05:30') }), user.id, (_, svc) => op(svc));
     const conversationId = 'test-chat';
     await run(s => s.addToCart(user, { dishId: 'D0001', quantity: 50 }));
     const { confirmationId } = await run(s => s.previewOrder(user, { conversationId, version: 1 }));
@@ -290,7 +290,7 @@ describe('DbAuthService & withUser', () => {
   it('serializes parallel place_order calls via row lock so only one order is created', async () => {
     const pool = new FakePgPool();
     const auth = new DbAuthService(pool);
-    const commerce = new CommerceService(catalog, { stepMs: 60_000 });
+    const commerce = new CommerceService(catalog, { hoursClock: () => Date.parse('2026-12-25T19:00:00+05:30'), stepMs: 60_000 });
 
     const { user } = await auth.createEvalUser({
       diet: 'veg',

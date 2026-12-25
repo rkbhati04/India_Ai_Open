@@ -17,7 +17,7 @@ const previewSchema = z.object({
 const statusSchema = z.object({
   conversation_id: z.uuid(), version: z.number().int(),
   stage: z.enum(['confirm', 'extra', 'invalid', 'placed']),
-  preview: previewSchema, order_id: z.string().optional(),
+  closed: z.boolean().optional(), preview: previewSchema, order_id: z.string().optional(),
 });
 const orderSchema = z.object({
   order_id: z.string(), status: z.string(), total: z.number(), eta_mins: z.number(),
@@ -76,6 +76,7 @@ function receipt(order: z.infer<typeof orderSchema>) {
   return { reply, summary: reply, checkout: { stage: 'placed', ...order } };
 }
 
+const closed = () => notice('invalid', 'This restaurant is closed for orders. I can’t proceed. Choose a dish from another open restaurant using Browse menu.');
 const expired = () => notice('invalid', 'No current approval. Say "checkout" to review the live cart first.');
 const unknown = () => notice('unknown',
   'I could not verify placement. Ask for "order status" in this chat before starting another order.');
@@ -101,7 +102,7 @@ export async function handleCheckout(client: Client, session: Session, message: 
       const first = result.content[0];
       const code = first?.type === 'text' ? JSON.parse(first.text).code : '';
       if (code === 'ORDER_CHANGED') return notice('invalid', 'I could not safely update that order. Nothing changed. Type "checkout" to check the latest status.');
-      if (code === 'RESTAURANT_CLOSED') return notice('invalid', 'The restaurant is closed. Your order was not changed.');
+      if (code === 'RESTAURANT_CLOSED') return closed();
       return notice('invalid', code === 'EMPTY_CART' ? 'Your cart is empty. What would you like to add?'
         : 'I could not preview this cart. Check availability, dietary restrictions, budget and delivery time before trying again.');
     }
@@ -129,6 +130,7 @@ export async function handleCheckout(client: Client, session: Session, message: 
       active.version !== binding.version || previous !== review(active.preview, active.stage).summary) {
     if (editing && !yes) return;
     if (status) return notice('invalid', 'No verified receipt was found in this chat. Check your orders before retrying.');
+    if (yes && active?.closed) return closed();
     if (yes && active?.stage === 'invalid' && active.preview.related?.decision === 'update') {
       return notice('invalid', 'This update is no longer valid. No change was made. Type "checkout" to review the latest options.');
     }
@@ -171,6 +173,7 @@ export async function handleCheckout(client: Client, session: Session, message: 
       const first = result.content[0];
       const code = first?.type === 'text' ? JSON.parse(first.text).code : '';
       if (['CHECKOUT_CHANGED', 'CONFIRMATION_USED'].includes(code)) throw new HistoryError(409);
+      if (code === 'RESTAURANT_CLOSED') return closed();
       if (code === 'INTERNAL_ERROR') return unknown();
       return expired();
     }

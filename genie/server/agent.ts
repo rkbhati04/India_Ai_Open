@@ -247,7 +247,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
         const first = result.content[0];
         const code = first?.type === 'text' ? JSON.parse(first.text).code : '';
         if (code === 'CART_CHANGED') throw new HistoryError(409);
-        if (code === 'RESTAURANT_CLOSED') return finish('That restaurant is closed. Your cart is unchanged. Would you like to see open restaurants?');
+        if (code === 'RESTAURANT_CLOSED') return finish('That restaurant is closed. Your cart is unchanged. Choose a dish from another open restaurant using Browse menu.');
         if (code === 'OVER_BUDGET') return finish('That exceeds the budget. What should I change?');
         if (code === 'ETA_EXCEEDED') return finish('That exceeds your delivery time limit. Try a different dish?');
         return finish('The cart edit was rejected. Please check the current cart and preferences.');
@@ -331,7 +331,7 @@ export async function askGenie(token: string, input: z.infer<typeof chatBody>, s
       state.recommendations = group.dishes
         .filter(d => d.eta_mins <= (state.constraints.max_eta_mins ?? Infinity))
         .map(d => ({ ...d, restaurant: group.name, restaurant_id: group.restaurant_id }));
-      if (!group.is_open) return finish('This restaurant is closed. Would you like to see open restaurants?');
+      if (!group.is_open) return finish('This restaurant is closed. Choose a dish from another open restaurant using Browse menu.');
       return finish(display(state.recommendations) || 'No matching dishes at this restaurant right now.');
     }
     if (/^(?:(?:order|show|suggest|recommend) )?(?:my usual|my usual order|same as last time|what did i order last)$/.test(vague)) {

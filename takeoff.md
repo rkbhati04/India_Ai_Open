@@ -295,3 +295,7 @@ Why: The owner wants the supplied entries displayed as provided. Chrome verified
 ## D-072 | 2026-12-25 11:49 IST | Owner | Accepted
 Decision: When "add one more" could refer to multiple cart dishes, ask which dish before changing any quantity, even if one was just added.
 Why: The Chaat Hub 1 screenshot showed two distinct dosas and an unchanged total. Reordering those lines should not trigger a cart change warning.
+
+## D-073 | 2026-12-25 12:27 IST | Owner | Accepted
+Decision: Replace the warning-only hours policy of D-009 and D-021. Block closed restaurants and direct users to dishes at other open restaurants.
+Why: The Mumbai Dabeli order was allowed outside 18:00–02:00 IST after budget approval.

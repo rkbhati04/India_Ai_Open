@@ -140,7 +140,7 @@ function handleApiError(res: Response, err: unknown): void {
   res.status(500).json({ error: 'Internal server error' });
 }
 
-export async function createApp(testPool?: PoolLike) {
+export async function createApp(testPool?: PoolLike, hoursClock?: () => number) {
   const databaseUrl = process.env.DATABASE_URL?.trim();
   let conversations = new ConversationStore();
   let lookupToken: (token: string | undefined) => Promise<UserProfile | null>;
@@ -155,7 +155,7 @@ export async function createApp(testPool?: PoolLike) {
     conversations = new ConversationStore(pool);
     const catalog = await loadCatalogFromDb(pool);
     const dbAuth = new DbAuthService(pool);
-    const commerce = new CommerceService(catalog);
+    const commerce = new CommerceService(catalog, { hoursClock });
 
     lookupToken = (t) => dbAuth.lookupToken(t);
     signupFn = (b) => dbAuth.signup(b);
@@ -166,7 +166,7 @@ export async function createApp(testPool?: PoolLike) {
   } else {
     const catalog = loadCatalog();
     const memAuth = new AuthService();
-    const commerce = new CommerceService(catalog);
+    const commerce = new CommerceService(catalog, { hoursClock });
 
     lookupToken = async (t) => memAuth.authenticateToken(t);
     signupFn = async (b) => memAuth.signup(b);
@@ -236,6 +236,7 @@ export async function createApp(testPool?: PoolLike) {
         conversation_id: current.conversationId,
         version: current.version,
         stage: current.stage,
+        closed: current.closed,
         preview: formatPreview(current.preview),
         order_id: current.orderId,
       } });

@@ -11,7 +11,7 @@ describe('POST /api/eval/token rate limit', () => {
   beforeAll(async () => {
     previousDatabaseUrl = process.env.DATABASE_URL;
     delete process.env.DATABASE_URL;
-    const app = await createApp();
+    const app = await createApp(undefined, () => Date.parse('2026-12-25T19:00:00+05:30'));
     server = await new Promise<Server>((resolve) => {
       const s = app.listen(0, '127.0.0.1', () => resolve(s));
     });

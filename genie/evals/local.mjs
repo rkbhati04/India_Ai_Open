@@ -29,7 +29,7 @@ export async function start() {
     connect: async () => ({ query: pool.query, release() {} }),
     end: () => db.close(),
   };
-  const app = await createApp(pool);
+  const app = await createApp(pool, () => Date.parse('2026-12-25T19:00:00+05:30'));
   const twiggy = createServer(app);
   const backend = await listen(twiggy);
   process.env.TWIGGY_BASE_URL = backend;

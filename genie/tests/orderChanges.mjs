@@ -41,11 +41,21 @@ test('a confirmed change persists one order in isolated PostgreSQL', async t => 
   await setOpen(false);
   const rejected = await chat('yes', stale);
   assert.equal(rejected.checkout.stage, 'invalid');
+  assert.match(rejected.reply, /closed.*another open restaurant/i);
   const stillPending = await snapshot(db, id);
   assert.equal(stillPending.orders.length, 0);
   assert.equal(stillPending.cart.items.D0001, 1);
   assert.equal(stillPending.confirmations[0].used, false);
   await setOpen(true);
+  const shift = hours => db.query(
+    "update restaurants set data=jsonb_set(data,'{open_hours}',to_jsonb($1::text)) where id=$2",
+    [hours, cart.restaurant_id]);
+  const pending = await chat('checkout');
+  await shift('10:00-19:00');
+  const afterHours = [await chat('yes', pending), await chat('checkout')];
+  for (const result of afterHours) assert.match(result.reply, /closed.*another open restaurant/i);
+  assert.equal((await snapshot(db, id)).orders.length, 0);
+  await shift('10:00-23:00');
   const placed = await chat('yes', await chat('checkout'));
   await add();
   const prompt = await chat('checkout');

@@ -1,11 +1,12 @@
 # context.md: current state (overwrite, keep under 100 lines)
 
-**Last updated:** 2026-12-25 11:55 IST by Codex
+**Last updated:** 2026-12-25 12:27 IST by Codex
 
 ## Project
 Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. Required: M1 to M6. Details in `docs/SPECIFICATION.md`.
 
 ## State
+- Local mandatory IST service hours including acceptance and locked DB recheck. Both builds, 67 backend, 57 Genie and local smoke passed. No deployment. Owner reports Vercel GitHub connection.
 - Deployed Genie bdb61c3 to Vercel (67AaoJd53gTgx1kTDcL6icVsUKc1). Fifth commit day on main and origin/main. Owner redeployed Render. Both health checks and homepage HTTP 200. Genie fix for ambiguous "add one more" in genie/server/conversation/references.ts and genie/server/agent.ts. Multiple dishes trigger one numbered question even with a recent selection. Row order alone no longer signals a stale cart. Both builds, 67 backend tests, 57 Genie tests and local smoke passed. Live guest API with R019 verified unchanged quantities on question and only second item increased after "second". No order placed. Browser retest pending.
 - Deployed. Gemini proposes read-only follow-ups in genie/server/conversation/followup.ts. Checkout questions cancel approval before cart menu lookup. Each dish retains its own original card, price and ETA. Cart names come from MCP. No dish rating added. Speech pack moved to Genie preferences with browser fallback after consent. Both builds, 67 backend, 55 Genie, 7 Chrome tests and smoke passed. Gemini and audio simulated.
 - Requested free UptimeRobot checks every five minutes for https://india-ai-open.onrender.com/health and https://twiggy-genie-ochre-mu.vercel.app/api/health. Both returned HTTP 200 JSON and both setup emails arrived. Await owner activation and dashboard verification. No database probe configured.
@@ -45,7 +46,7 @@ Food delivery backend + remote MCP server (`/mcp`, 8 tools) + Genie web agent. R
 - Internal target 25 Dec. Organizer closes 27 Dec 2026 at 23:59 IST. Links lock on submission. Keep live through 31 Jan 2027.
 
 ## Next action
-Browser retest: verify "add one more" with both Chaat Hub 1 dosas, then answer by number and check only that quantity increases. Verify Royal Co 19 during checkout, monitor activation, deployed personalization after delivery and physical speech. No new Gemini evaluation without approval.
+Fix dish vs venue matching, then account isolation and navigation. Deploy backend before frontend. Retest speech, uptime and personalized discovery.
 
 ## Half done
 No unfinished local function. Approval and placement use trusted commerce state. Conversation version checks and appends are separate from the commerce transaction. On interrupted placement recover via order status. Current live 35/40 has no 502s. Case 2 fix verified offline only.

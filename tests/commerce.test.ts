@@ -13,6 +13,7 @@ describe('CommerceService', () => {
     const commerce = new CommerceService(catalog, {
       stepMs: 60_000,
       now: nowFn,
+      hoursClock: () => Date.parse('2026-12-25T19:00:00+05:30'),
     });
     const { user: vegUser } = auth.createEvalUser({
       diet: 'veg',
@@ -621,33 +622,38 @@ describe('CommerceService', () => {
     expect(cart.constraints.diet).toBe('nonveg');
   });
 
-  it('warns outside hours by default and rechecks enforced IST hours at placement', () => {
-    let now = Date.parse('2026-12-22T22:59:00+05:30');
+  it('rejects late acceptance and closed placement even with both approval flags', () => {
+    let now = Date.parse('2026-12-22T22:58:00+05:30');
     const user = setup().otherUser;
     const dish = catalog.dishes.find(d => {
       const r = catalog.restaurantById.get(d.restaurant_id)!;
       return r.is_open && r.open_hours === '10:00-23:00';
     })!;
-    const strict = new CommerceService(catalog, { now: () => now, enforceHours: true });
+    const strict = new CommerceService(catalog, { now: () => now });
     strict.addToCart(user, { dishId: dish.id });
     const { confirmationId } = strict.previewOrder(user);
     now += 60000;
-    expect(() => strict.placeOrder(user, { confirmationId })).toThrow(/closed/i);
+    expect(() => strict.placeOrder(user, { confirmationId, highValueConfirmed: true, overBudgetConfirmed: true })).toThrow(/closed/i);
+    now += 60000;
+    expect(() => strict.placeOrder(user, { confirmationId, highValueConfirmed: true, overBudgetConfirmed: true })).toThrow(/closed/i);
     expect(() => strict.previewOrder(user)).toThrow(/closed/i);
     expect(() => strict.addToCart(user, { dishId: dish.id })).toThrow(/closed/i);
-    const normal = new CommerceService(catalog, { now: () => now, enforceHours: false });
-    normal.addToCart(user, { dishId: dish.id });
-    expect(normal.previewOrder(user).warnings.join()).toContain('IST');
+    expect(strict.listOrders(user)).toHaveLength(0);
   });
 
   it('handles overnight menus in IST and excludes closed restaurants from default search', () => {
     const r = catalog.restaurants.find(r => r.is_open && r.open_hours === '18:00-02:00')!;
     const user = { ...setup().otherUser, city: r.city };
     let now = Date.parse('2026-12-22T01:59:00+05:30');
-    const svc = new CommerceService(catalog, { now: () => now, enforceHours: true });
+    const svc = new CommerceService(catalog, { now: () => now, stepMs: 1000 });
     expect(svc.getMenu(user, { restaurantId: r.id }).restaurant.is_open).toBe(true);
     now += 60000;
     expect(svc.getMenu(user, { restaurantId: r.id }).restaurant.is_open).toBe(false);
     expect(svc.searchRestaurants(user, { query: r.name })).toHaveLength(0);
+    now = Date.parse('2026-12-22T12:21:00+05:30');
+    const dish = catalog.dishesByRestaurantId.get(r.id)![0]!;
+    expect(() => svc.addToCart(user, { dishId: dish.id })).toThrow(/closed/i);
+    now = Date.parse('2026-12-22T18:00:00+05:30');
+    expect(svc.getMenu(user, { restaurantId: r.id }).restaurant.is_open).toBe(true);
   });
 });

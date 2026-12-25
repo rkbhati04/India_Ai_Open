@@ -154,6 +154,7 @@ export interface CheckoutBinding {
 }
 
 export interface Checkout extends CheckoutBinding {
+  readonly closed?: boolean;
   readonly stage: 'confirm' | 'extra' | 'placed' | 'invalid';
   readonly confirmationId: string;
   readonly preview: OrderPreview;
@@ -293,7 +294,7 @@ export interface UserCommerceState {
 
 export interface CommerceOptions {
   readonly confirmationTtlMs?: number;
-  readonly enforceHours?: boolean;
+  readonly hoursClock?: () => number;
   readonly stepMs?: number;
   readonly now?: () => number;
 }
@@ -304,19 +305,19 @@ export class CommerceService {
   private readonly confirmations = new Map<string, InternalConfirmation>();
   private readonly orders = new Map<string, InternalOrder>();
   private readonly confirmationTtlMs: number;
-  private readonly enforceHours: boolean;
+  private readonly hoursClock: () => number;
   private readonly stepMs: number;
   private readonly now: () => number;
 
   constructor(catalog: Catalog, options: CommerceOptions = {}) {
     this.catalog = catalog;
-    this.enforceHours = options.enforceHours ?? (process.env.ENFORCE_OPEN_HOURS === 'true');
     this.confirmationTtlMs = options.confirmationTtlMs ?? 5 * 60 * 1000;
     const envStep = Number(process.env.ORDER_STEP_MS);
     this.stepMs =
       options.stepMs ??
       (Number.isFinite(envStep) && envStep > 0 ? envStep : 60_000);
     this.now = options.now ?? (() => Date.now());
+    this.hoursClock = options.hoursClock ?? this.now;
   }
 
   /**
@@ -386,15 +387,21 @@ export class CommerceService {
     }
   }
 
-  private withinHours(restaurant: Restaurant): boolean {
+  canAcceptOrder(hours: string): boolean {
     // IST is UTC+05:30 year-round. Opening is inclusive, closing exclusive.
-    const clock = new Date(this.now() + 330 * 60_000).toISOString().slice(11, 16);
-    const [start, end] = restaurant.open_hours.split('-');
-    return start < end ? clock >= start && clock < end : clock >= start || clock < end;
+    const day = 86400000;
+    const local = (this.hoursClock() + 330 * 60000) % day;
+    const [start, end] = hours.split('-').map(value => {
+      const [h, m] = value.split(':').map(Number);
+      return (h! * 60 + m!) * 60000;
+    });
+    const elapsed = (local - start! + day) % day;
+    const duration = (end! - start! + day) % day;
+    return elapsed + this.stepMs < duration;
   }
 
   private availability(restaurant: Restaurant): Restaurant {
-    return this.enforceHours && !this.withinHours(restaurant)
+    return !this.canAcceptOrder(restaurant.open_hours)
       ? { ...restaurant, is_open: false }
       : restaurant;
   }
@@ -853,9 +860,6 @@ export class CommerceService {
     const overBudget = totalAmount > budgetLimit;
 
     const warnings: string[] = [];
-    if (!this.withinHours(restaurant)) {
-      warnings.push('Outside listed opening hours (' + restaurant.open_hours + ' IST).');
-    }
     if (requiresHighValueConfirmation) {
       warnings.push(
         `Order total is ₹${totalAmount} (above ₹2,000). Explicit high-value confirmation is required.`,
@@ -946,7 +950,7 @@ export class CommerceService {
         this.validatePreview(user, conf);
       } catch (err) {
         if (!(err instanceof CommerceError)) throw err;
-        conf.checkout = { ...conf.checkout, stage: 'invalid' };
+        conf.checkout = { ...conf.checkout, stage: 'invalid', closed: err.code === 'RESTAURANT_CLOSED' };
       }
     }
     return conf.checkout;

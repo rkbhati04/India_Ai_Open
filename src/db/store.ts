@@ -73,10 +73,10 @@ export async function withUser<T>(
       (c.used && !existing.get(c.id)?.used));
     const restaurantId = preview?.restaurantId ?? (added ? after?.restaurantId : undefined);
     if (restaurantId) {
-      const live = await client.query<{ available: boolean }>(
-        "select data->'is_open' as available from restaurants where id = $1 for share", [restaurantId],
+      const live = await client.query<{ available: boolean; hours: string }>(
+        "select data->'is_open' as available, data->>'open_hours' as hours from restaurants where id = $1 for share", [restaurantId],
       );
-      if (live.rows[0]?.available !== true) {
+      if (live.rows[0]?.available !== true || !live.rows[0].hours || !commerce.canAcceptOrder(live.rows[0].hours)) {
         throw new CommerceError('RESTAURANT_CLOSED', 'This restaurant is closed.', 400);
       }
     }

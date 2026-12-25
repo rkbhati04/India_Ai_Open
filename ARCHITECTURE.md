@@ -101,7 +101,7 @@ sequenceDiagram
     M-->>H: order_id, PLACED
 ```
 
-**Restaurant availability.** A catalog loaded at startup can outlive a restaurant status change. For cart additions, new previews and final placements including updates, the database transaction rechecks the current restaurant flag with a shared row lock through commit. Missing or closed rows cause rollback. A listing may temporarily show a stale open flag until the catalog is reloaded.
+**Restaurant availability.** A catalog loaded at startup can outlive a restaurant status change. For cart additions, new previews and final placements including updates, the database transaction rechecks the current restaurant flag and hours with a shared row lock through commit. Missing or closed rows cause rollback. A listing may temporarily show a stale open flag until the catalog is reloaded.
 
 **Atomic placement in PostgreSQL.** `withUser` locks the user row with `FOR UPDATE`, loads the profile and commerce state, then runs the service synchronously. Placement checks ownership, expiry, single use, the cart hash, availability, dish safety, totals, ETA and required approvals. The transaction saves the used confirmation, order and cleared cart together. An error rolls back the transaction. Local in-memory mode loses state on restart.
 
@@ -117,7 +117,7 @@ The existing JSONB storage preserves the optional flag without a migration. Hist
 |---|---|---|
 | **Allergens** | add, preview, place | Reject if dish tags intersect profile or cart-level excluded allergens. Both sides are normalised to the dataset's values. |
 | **Diet** | add, preview, place | `jain`: `jain_friendly`. `veg`: `veg_type = veg`. `eggetarian`: `veg` or `egg`. `nonveg`: all. |
-| **Closed restaurant** | add, preview, place | Reject if `is_open` is false. Optional IST hours enforcement also closes restaurants outside their listed hours. |
+| **Closed restaurant** | add, preview, place | Reject if `is_open` is false. Require both placement and scheduled acceptance inside the same IST service window. A closed venue prompts the user to choose another open restaurant. |
 | **High value** | place | Total above ₹2,000 needs `high_value_confirmed`. |
 | **Budget** | place | Total above the effective budget (lower of the profile budget and any cart `max_total`) needs `over_budget_confirmed`. |
 | **Delivery address** | preview | Comes only from the user's profile. No tool accepts an address. |

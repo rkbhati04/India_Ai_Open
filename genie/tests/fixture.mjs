@@ -21,7 +21,7 @@ before(async () => {
   process.chdir(root);
   delete process.env.DATABASE_URL;
   const { createApp } = await import('../../src/server/index.ts');
-  const app = await createApp();
+  const app = await createApp(undefined, () => Date.parse('2026-12-25T19:00:00+05:30'));
   twiggy = createServer((req, res) => {
     calls.push(req.url);
     app(req, res);

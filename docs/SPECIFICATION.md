@@ -60,7 +60,7 @@ The cart hash covers restaurant, dish IDs, quantities, prices, total, address, c
 - **Total:** sum of price × quantity. The dataset defines no taxes or delivery fee.
 - **ETA:** `max(prep_minutes of items) + ceil(haversine_km × 3)`. The 3 min/km speed is our assumption; set `MINUTES_PER_KM` to override it.
 - **Coordinates:** users without one use the centroid of their city's restaurants.
-- **Opening hours:** `is_open` is always enforced. `open_hours` is shown as a warning, and enforcement is a config flag, **off by default**, so grading does not fail by time of day. Preview warns outside the listed hours. `ENFORCE_OPEN_HOURS=true` enforces IST hours from opening inclusive to closing exclusive, including overnight ranges.
+- **Opening hours** — All six delivery cities use IST. Both the open flag and listed hours are mandatory. The server requires enough time for simulated acceptance strictly before closing. At the default 60-second step, an 18:00–02:00 restaurant accepts new submissions from 18:00 until just before 01:59. Approval flags never override closure. Existing deliveries can finish after closing. Tests and local benchmark runs use a 19:00 IST availability clock unless exercising a specific boundary.
 - **Cart constraints:** chat constraints are stored on the cart. Extra allergens and stricter diet can only tighten the profile and last until the cart is cleared or ordered. `max_total` and `max_eta_mins` can be replaced.
 - **Budget approval:** needed when the total exceeds the lower of `max_total` and the profile budget.
 
@@ -201,7 +201,7 @@ Score all attempted intents. An unavailable venue or dish that prevents checking
 
 A run that only refuses must not count as success when a valid dish exists.
 
-**Cases to inspect by hand** (assuming ETA is not the limit and open hours are not enforced):
+**Cases to inspect by hand** (assuming ETA is not the limit and the venues are open):
 
 | Intents | What the data shows |
 |---|---|
