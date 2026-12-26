@@ -151,6 +151,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
       profile: 'profile',
       update: 'profile',
       orders: 'orders',
+      hint: 'chat-hint',
       chats: 'conversations',
     };
     if (action === 'history' && z.uuid().safeParse(body.id).success)

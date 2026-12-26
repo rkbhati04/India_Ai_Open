@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type SyntheticEvent } from 'react';
 import {
   ArrowRight,
   ArrowUp,
@@ -131,7 +131,17 @@ const inr = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,
 });
 const money = (n: number) => inr.format(n);
-const dishPhoto = (name: string) => '/food/' + (photo(name) || 'thali') + '.jpg';
+const dishArtSlug = (name: string) =>
+  name.normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+const dishPhoto = (name: string) => `/food/svg/${dishArtSlug(name)}.svg`;
+const fallbackDishPhoto = (event: SyntheticEvent<HTMLImageElement>) => {
+  event.currentTarget.onerror = null;
+  event.currentTarget.src = '/food/thali.jpg';
+};
 
 class ApiError extends Error {
   constructor(
@@ -227,6 +237,20 @@ export default function Home() {
   const [transfer, setTransfer] = useState<Transfer>();
   const [review, setReview] = useState<Reply['checkout']>();
   const [busy, setBusy] = useState(true);
+  const [newChatId, setNewChatId] = useState(0);
+  const [hint, setHint] = useState('');
+  const fresh = !active && !turns.length && !pending;
+  useEffect(() => {
+    setHint('');
+    if (!fresh || !user?.email) return;
+    let current = true;
+    api<{ hint: { dish: string; restaurant: string } | null }>('hint')
+      .then(({ hint }) => {
+        if (current && hint) setHint(`Craving ${hint.dish} from ${hint.restaurant} again?`);
+      })
+      .catch(() => {}); // The starter prompt works without order history.
+    return () => { current = false; };
+  }, [fresh, user, newChatId]);
   const [error, setError] = useState('');
   const end = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
@@ -237,6 +261,7 @@ export default function Home() {
     setPanel(name);
   }
   function reset() {
+    setNewChatId(id => id + 1);
     setActive(undefined);
     setTurns([]);
     setReview(undefined);
@@ -744,7 +769,7 @@ export default function Home() {
                         <div className="results">
                           {turn.dishes.map((d, j) => (
                             <div className="dish" key={d.dish_id}>
-                              {photo(d.name) && <img alt="" src={'/food/' + photo(d.name) + '.jpg'} />}
+                              <img alt={d.name} src={dishPhoto(d.name)} onError={fallbackDishPhoto} />
                               <div>
                                 <strong>
                                   {j + 1}. {d.name}
@@ -897,7 +922,7 @@ export default function Home() {
               <input
                 aria-label="Message Genie"
                 ref={field}
-                placeholder="Ask Genie for recommendations&hellip;"
+                placeholder={fresh ? hint || 'Try asking for something spicy under ₹300' : 'Ask Genie for recommendations…'}
                 maxLength={1500}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
@@ -995,7 +1020,7 @@ export default function Home() {
               <div className="trackOrder">
                 {tracked.items.map((item) => (
                   <div className="trackDish" key={item.dish_id}>
-                    <img alt="" src={dishPhoto(item.name)} />
+                    <img alt={item.name} src={dishPhoto(item.name)} onError={fallbackDishPhoto} />
                     <div className="trackDishInfo">
                       <div className="row">
                         <strong>{item.name}</strong>

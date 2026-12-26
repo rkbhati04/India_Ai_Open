@@ -30,6 +30,36 @@ describe('CommerceService', () => {
     return { auth, commerce, vegUser, otherUser };
   }
 
+  it('suggests a current, eligible dish only after two personal deliveries', () => {
+    let now = Date.now();
+    const { commerce, otherUser: user, vegUser } = setup(() => now);
+    function place(dishId: string, quantity = 1) {
+      commerce.addToCart(user, { dishId, quantity });
+      const { confirmationId } = commerce.previewOrder(user);
+      return commerce.placeOrder(user, { confirmationId, highValueConfirmed: true, overBudgetConfirmed: true });
+    }
+    expect(commerce.chatHint(user)).toBeNull();
+    place('D0001', 3);
+    now += 600_000;
+    expect(commerce.chatHint(user)).toBeNull();
+    commerce.cancelOrder(user, place('D0001').id);
+    now += 600_000;
+    place('D0002');
+    expect(commerce.chatHint(user)).toBeNull();
+    now += 600_000;
+    expect(commerce.chatHint(user)?.dish).toBe(catalog.dishById.get('D0002')!.name);
+    place('D0001');
+    now += 600_000;
+    place('D0002');
+    now += 600_000;
+    place('D0001');
+    now += 600_000;
+    expect(commerce.chatHint(user)?.dish).toBe(catalog.dishById.get('D0001')!.name);
+    expect(commerce.chatHint(vegUser)).toBeNull();
+    expect(commerce.chatHint({ ...user, defaultBudget: 1 })).toBeNull();
+    expect(commerce.chatHint({ ...user, city: 'Delhi' })).toBeNull();
+  });
+
   it('binds extra approval to one user, conversation and version and retains the receipt', () => {
     let now = Date.now();
     const { commerce, vegUser: user, otherUser } = setup(() => now);

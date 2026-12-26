@@ -1171,6 +1171,31 @@ export class CommerceService {
     return this.snapshotOrder(order);
   }
 
+  chatHint(user: UserProfile) {
+    const delivered = this.listOrders(user).filter(order => order.status === 'DELIVERED');
+    if (delivered.length < 2) return null;
+
+    // Newest first, so equal counts keep the most recently delivered choice.
+    const counts = new Map<string, number>();
+    for (const order of delivered) {
+      for (const id of new Set(order.items.map(item => item.dish.id))) {
+        counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    const constraints = this.lookupConstraints(user, {});
+    for (const [id] of [...counts].sort((a, b) => b[1] - a[1])) {
+      const dish = this.catalog.dishById.get(id);
+      if (!dish || dish.price > user.defaultBudget) continue;
+      const venue = this.catalog.restaurantById.get(dish.restaurant_id);
+      if (!venue || venue.city !== user.city) continue;
+      const current = this.availability(venue);
+      if (current.is_open && checkDishSafety(dish, current, constraints).safe) {
+        return { dish: dish.name, restaurant: venue.name };
+      }
+    }
+    return null;
+  }
+
   listOrders(user: UserProfile): Order[] {
     const result: Order[] = [];
     for (const order of this.orders.values()) {

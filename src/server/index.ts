@@ -560,6 +560,20 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     }
   });
 
+  apiRouter.get('/chat-hint', async (req, res) => {
+    const owner = await lookupToken(extractBearer(req));
+    res.set('Cache-Control', 'private, no-store');
+    if (!owner) return void res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const hint = owner.email && !isGuest(owner)
+        ? await runForUser(owner.id, (user, svc) => svc.chatHint(user))
+        : null;
+      res.json({ hint });
+    } catch (err) {
+      handleApiError(res, err);
+    }
+  });
+
   apiRouter.get('/orders', async (req, res) => {
     const owner = await lookupToken(extractBearer(req));
     res.set('Cache-Control', 'private, no-store');
