@@ -13,7 +13,15 @@ Food ordering across six Indian cities for India AI Open, Round 2. Genie takes o
 
 The backend can take a moment to wake up. If the menu fails to load, wait for the health link to return JSON and retry.
 
-## Features
+## Test logins
+
+- **Guest** — Open Genie and browse without credentials. The cart stays in the guest session until you sign in.
+- **Checkout** — Choose **Account → Create an account**. Use a unique test email, a password of at least 15 characters and a sample address. No mailbox verification is required. Sign out and sign back in with those credentials to check saved orders. Each reviewer creates a separate account.
+- **Automated tests** — [Request a test token](#connect-an-mcp-client) for a fresh user without a browser login.
+
+## Feature status
+
+M1–M6 are implemented. The [verification guide](docs/IMPLEMENTATION_PLAN.md) covers local checks and evaluation commands.
 
 | Area | What to try |
 |---|---|
@@ -27,6 +35,8 @@ The backend can take a moment to wake up. If the menu fails to load, wait for th
 Genie shows tool progress (G1), suggests previously delivered dishes (G2) and streams order status (G3). After two deliveries, a new chat can show a dish from your history as a typing hint. Voice input creates an editable draft. Selected searches and cart edits also support Hinglish.
 
 ## Run locally
+
+The default in-memory setup needs no environment files. For configuration, copy [`.env.example`](.env.example) to `.env` and [`genie/.env.example`](genie/.env.example) to `genie/.env.local`.
 
 Use Node.js 22.14 or later in the 22.x series. Extract the [dataset](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) into `dataset/twiggy_genie_v1/`. The directory should contain `restaurants.json`, `dishes.json` and `intents.json` (120 restaurants, 3,000 dishes and 40 requests).
 
@@ -66,6 +76,8 @@ curl -X POST "$BASE_URL/api/eval/token" \
 ```
 
 Select **Streamable HTTP** in MCP Inspector. Use `https://india-ai-open.onrender.com/mcp` and the header `Authorization: Bearer <token>`. List the tools, then call `view_cart` with `{}` to check the new account.
+
+Each `POST /api/eval/token` creates a fresh user. The eight tools at `/mcp` are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`. After the user approves the preview, pass its single-use `confirmation_id` to `place_order` within five minutes.
 
 ## Evaluation results
 

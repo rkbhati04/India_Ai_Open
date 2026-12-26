@@ -30,13 +30,29 @@ Guests can preview an order. After sign-in, Twiggy locks both accounts, validate
 
 During placement, Twiggy rechecks the order and consumes the confirmation under a per-user lock. Saving a chat turn and placing an order are separate writes. If the reply is lost, order history shows whether placement succeeded.
 
-## Storage and delivery
+## Data model
 
 Each restaurant has many dishes. Each user has a profile, expiring tokens, one cart, conversations, confirmations and orders. The [database schema](db/schema.sql) stores order details at purchase time so later menu changes leave receipts intact.
 
-Delivery follows **Placed → Accepted → Preparing → Out for delivery → Delivered**. Twiggy calculates the current stage from elapsed time whenever the order is read. This avoids a background worker. The default step is 60 seconds (`ORDER_STEP_MS`). Cancellation is available during the first two stages.
+| Relationship | Stored state |
+|---|---|
+| Restaurant → dishes | Dataset IDs, prices, preparation times and dietary information |
+| User → cart | One cart with restaurant, dish quantities and active constraints |
+| User → conversations | Message pairs, version and dish references for each chat |
+| User → confirmations | Cart hash, approval requirements, expiry and usage |
+| User → orders | Item snapshots, total, destination and timestamps |
+
+## Delivery
+
+Delivery follows `PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`. Twiggy calculates the current stage from elapsed time whenever the order is read. The default step is 60 seconds (`ORDER_STEP_MS`). Cancellation is available during the first two stages.
 
 [Genie's tracking route](genie/app/api/tracking/route.ts) polls Twiggy every five seconds and sends updates to the browser over server-sent events. A connection lasts up to 55 seconds and can reconnect until the order is delivered or cancelled.
+
+## Trade-offs
+
+- **One cart per user** keeps the cart consistent across chats. An edit in another chat can invalidate a preview, so Twiggy checks the cart again at placement.
+- **Elapsed-time simulation** avoids a background worker. The tracking view can lag a transition by one polling interval.
+- **Buffered replies** let Genie validate the answer before displaying it. Users see tool progress immediately and receive the full reply once validation finishes.
 
 ## Personalisation
 
