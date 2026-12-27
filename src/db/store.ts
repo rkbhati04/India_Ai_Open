@@ -1,6 +1,6 @@
 import { CommerceError } from '../services/commerce.js';
 import type { UserProfile } from '../domain/types.js';
-import { AuthError } from '../services/auth.js';
+import { AuthError, updatedDelivery } from '../services/auth.js';
 import type {
   CommerceService,
   SerializedCart,
@@ -19,7 +19,7 @@ export async function withUser<T>(
   commerce: CommerceService,
   userId: string,
   op: (user: UserProfile, svc: CommerceService, source: SerializedCart | null) => T,
-  guestId?: string,
+  claim?: { guestId: string; delivery?: Pick<UserProfile, 'city' | 'address'> },
 ): Promise<T> {
   const client = await pool.connect();
   try {
@@ -35,6 +35,7 @@ export async function withUser<T>(
     }
 
     // Destination is always registered, source always guest. Lock in that order.
+    const guestId = claim?.guestId;
     let source: SerializedCart | null = null;
     if (guestId) {
       await client.query('select id from users where id = $1 for update', [guestId]);
@@ -56,6 +57,9 @@ export async function withUser<T>(
       [userId],
     );
 
+    // Validate using the proposed destination. Persist it only with a successful transfer.
+    const delivery = claim?.delivery;
+    const owner = delivery ? { ...user, ...updatedDelivery(user, delivery) } : user;
     let result: T;
     let nextState;
     try {
@@ -65,7 +69,7 @@ export async function withUser<T>(
         confirmations: confRes.rows.map((r) => r.data),
         orders: orderRes.rows.map((r) => r.data),
       });
-      result = op(user, commerce, source);
+      result = op(owner, commerce, source);
       nextState = commerce.exportState(userId);
     } finally {
       commerce.evict(userId);
@@ -117,7 +121,11 @@ export async function withUser<T>(
       );
     }
 
-    if (guestId && source) await client.query('delete from carts where user_id = $1', [guestId]);
+    if (guestId && source && result === true) {
+      if (delivery) await client.query('update users set profile = $2::jsonb where id = $1',
+        [userId, JSON.stringify(owner)]);
+      await client.query('delete from carts where user_id = $1', [guestId]);
+    }
     await client.query('COMMIT');
     return result;
   } catch (err) {

@@ -213,6 +213,63 @@ test('desktop and mobile checkout in an isolated session', async () => {
   }
 });
 
+test('a Chennai guest cart can switch a Bengaluru login or keep a new Bengaluru account', async () => {
+  const browser = await chromium.launch({ channel: 'chrome', headless: true });
+  try {
+    for (const login of [true, false]) {
+      const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      page.setDefaultTimeout(12000);
+      const click = name => page.getByRole('button', { name, exact: true }).first().click();
+      const email = login ? 'city-login@example.com' : 'city-signup@example.com';
+      const password = 'isolated city test account';
+      if (login) {
+        const signup = await fetch(backend + '/api/auth/signup', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password, city: 'Bengaluru', diet: 'veg' }),
+        });
+        assert.equal(signup.status, 201);
+      }
+      await page.goto(origin, { waitUntil: 'networkidle' });
+      await click('Deliver to Bengaluru');
+      await page.getByLabel('Delivery city').selectOption('Chennai');
+      await click('Save preferences');
+      await page.getByText('Chennai', { exact: true }).first().waitFor();
+      await page.getByLabel('Message Genie').fill('Show menu R006');
+      await click('Send message');
+      await click('Add');
+      await click('Review order');
+      await click('Yes, place order');
+      await click(login ? 'Log In' : 'Sign Up');
+      await page.getByLabel('Email').fill(email);
+      await page.getByLabel('Password').fill(password);
+      if (!login) await page.getByLabel('Delivery city').selectOption('Bengaluru');
+      await click(login ? 'Sign in' : 'Create account');
+      const dialog = page.getByRole('dialog');
+      await dialog.waitFor();
+      await page.waitForLoadState('networkidle');
+      assert.equal(await dialog.getByText('Retry restore').count(), 0, await dialog.innerText());
+      await dialog.getByText(/guest cart is in Chennai/).waitFor();
+      await page.reload({ waitUntil: 'networkidle' });
+      if (login) {
+        await page.getByLabel('Delivery address in Chennai').fill('42 Beach Road, Chennai');
+        await click('Save Chennai address and restore cart');
+        await page.getByText('Review restored cart').waitFor();
+        assert.match(await page.locator('.review').innerText(), /42 Beach Road, Chennai/);
+        await page.getByRole('button', { name: 'Yes, place order' }).waitFor();
+      } else {
+        await click('Keep Bengaluru and discard guest cart');
+        await dialog.waitFor({ state: 'hidden' });
+      }
+      await page.reload({ waitUntil: 'networkidle' });
+      assert.equal(await dialog.count(), 0);
+      assert.equal(await page.getByText('Restore saved guest cart').count(), 0);
+      assert.equal(await page.locator('.item').count(), login ? 1 : 0);
+      await page.getByRole('button', { name: login ? 'Deliver to Chennai' : 'Deliver to Bengaluru' }).waitFor();
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});
+
 test('a saved cart at a different venue needs an explicit choice before replacement', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   try {

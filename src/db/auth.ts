@@ -10,6 +10,7 @@ import {
   type SignupInput,
   assertValidDiet,
   hashPassword,
+  updatedDelivery,
   verifyPassword,
 } from '../services/auth.js';
 import type { Queryable } from './pool.js';
@@ -157,10 +158,7 @@ export class DbAuthService {
 
     const updated: UserProfile = {
       ...existing,
-      city: patch.city !== undefined ? normalizeCity(patch.city) : existing.city,
-      address: patch.address !== undefined ? patch.address.trim() : existing.address,
-      lat: patch.lat !== undefined ? patch.lat : existing.lat,
-      lng: patch.lng !== undefined ? patch.lng : existing.lng,
+      ...updatedDelivery(existing, patch),
       diet: patch.diet ?? existing.diet,
       allergens:
         patch.allergens !== undefined

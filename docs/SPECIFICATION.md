@@ -12,7 +12,7 @@ Twiggy exposes REST under `/api` and Streamable HTTP at `/mcp`. Send `Authorizat
 | `GET /api/profile`, `PATCH /api/profile` | Read or update delivery and food preferences. |
 | `GET /api/restaurants`, `GET /api/restaurants/:id/menu` | Search or read a menu. |
 | `GET /api/cart`, `POST /api/cart/items` | Read or edit the current cart. |
-| `POST /api/cart/claim` | Supply the account bearer and guest token in `X-Guest-Token`. Quantities merge for the same restaurant. A different restaurant requires `{"replace":true}`. |
+| `POST /api/cart/claim` | Supply the account bearer and guest token in `X-Guest-Token`. Quantities merge for the same restaurant. A different restaurant requires `{"replace":true}`. For `CITY_MISMATCH`, the user can provide `delivery: {city, address}` matching the guest restaurant. The profile changes only if the transfer succeeds. |
 | `POST /api/orders/preview`, `POST /api/orders` | Preview the cart, then submit its confirmation ID and required approvals. |
 | `GET /api/orders`, `GET /api/orders/:id` | List the user's orders newest first or track one order. |
 | `POST /api/orders/:id/cancel` | Cancel a placed or accepted order. |

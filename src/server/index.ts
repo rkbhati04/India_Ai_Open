@@ -10,9 +10,9 @@ import { loadCatalogFromDb } from '../db/catalog.js';
 import { createPool, type PoolLike } from '../db/pool.js';
 import { withUser } from '../db/store.js';
 import { UnknownAllergenError } from '../domain/allergens.js';
-import { UnsupportedCityError } from '../domain/cities.js';
+import { CITIES, UnsupportedCityError } from '../domain/cities.js';
 import { isGuest, type UserProfile } from '../domain/types.js';
-import { AuthError, AuthService } from '../services/auth.js';
+import { AuthError, AuthService, updatedDelivery } from '../services/auth.js';
 import { CommerceError, CommerceService } from '../services/commerce.js';
 import {
   AddCartItemSchema,
@@ -52,6 +52,15 @@ const LoginBodySchema = z.strictObject({
   email: z.string().email(),
   password: z.string().min(1),
 });
+
+const ClaimBodySchema = z.strictObject({
+  replace: z.boolean().optional(),
+  delivery: z.strictObject({
+    city: z.enum(CITIES),
+    address: z.string().trim().min(1).max(200),
+  }).optional(),
+});
+type Claim = z.infer<typeof ClaimBodySchema>;
 
 const ProfilePatchBodySchema = z.strictObject({
   city: z.string().min(1).optional(),
@@ -150,7 +159,7 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
   let evalUserFn: (body: z.infer<typeof EvalTokenBodySchema>, guest: boolean) => Promise<{ user: UserProfile; token: string }>;
   let updateProfileFn: (userId: string, patch: z.infer<typeof ProfilePatchBodySchema>) => Promise<UserProfile>;
   let runForUser: RunUserOp;
-  let claim: (user: UserProfile, guest: UserProfile, replace: boolean) => Promise<boolean>;
+  let claim: (user: UserProfile, guest: UserProfile, input: Claim) => Promise<boolean>;
 
   if (testPool || databaseUrl) {
     const pool = testPool ?? createPool(databaseUrl);
@@ -164,8 +173,9 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     signupFn = (b) => dbAuth.signup(b);
     loginFn = (b) => dbAuth.login(b);
     evalUserFn = (b, guest) => dbAuth.createEvalUser(b, guest);
-    claim = (user, guest, replace) => withUser(pool, commerce, user.id,
-      (owner, svc, source) => svc.restoreGuest(owner, guest, source, replace), guest.id);
+    claim = (user, guest, input) => withUser(pool, commerce, user.id,
+      (owner, svc, source) => svc.restoreGuest(owner, guest, source, input.replace === true),
+      { guestId: guest.id, delivery: input.delivery });
     updateProfileFn = (uid, p) => dbAuth.updateProfile(uid, p);
     runForUser = (uid, op) => withUser(pool, commerce, uid, op);
   } else {
@@ -178,9 +188,13 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     signupFn = async (b) => memAuth.signup(b);
     loginFn = async (b) => memAuth.login(b);
     evalUserFn = async (b, guest) => memAuth.createEvalUser(b, guest);
-    claim = async (user, guest, replace) => {
-      const moved = commerce.restoreGuest(user, guest, commerce.exportState(guest.id).cart, replace);
-      if (moved) commerce.evict(guest.id);
+    claim = async (user, guest, { replace, delivery }) => {
+      const owner = delivery ? { ...user, ...updatedDelivery(user, delivery) } : user;
+      const moved = commerce.restoreGuest(owner, guest, commerce.exportState(guest.id).cart, replace === true);
+      if (moved) {
+        if (delivery) memAuth.updateProfile(user.id, delivery);
+        commerce.evict(guest.id);
+      }
       return moved;
     };
     updateProfileFn = async (uid, p) => memAuth.updateProfile(uid, p);
@@ -334,10 +348,10 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     const guest = await lookupToken(req.get('X-Guest-Token'));
     if (!user?.email || !guest) return void res.status(401).json({ error: 'Sign in again to restore the cart.' });
     if (!isGuest(guest)) return void res.status(403).json({ error: 'Only guest carts can be restored.' });
-    const input = z.strictObject({ replace: z.boolean().optional() }).safeParse(req.body);
+    const input = ClaimBodySchema.safeParse(req.body);
     if (!input.success) return void res.status(400).json({ error: 'Invalid cart request.' });
     try {
-      const restored = await claim(user, guest, input.data.replace === true);
+      const restored = await claim(user, guest, input.data);
       res.json({ restored });
     } catch (err) {
       handleApiError(res, err);
@@ -455,7 +469,9 @@ export async function createApp(testPool?: PoolLike, hoursClock?: () => number) 
     }
     try {
       const cart = await runForUser(currentUser.id, (user, svc) => svc.viewCart(user));
-      res.status(200).json(formatCart(cart));
+      const data = formatCart(cart);
+      res.status(200).json(req.query.include_city === 'true'
+        ? { ...data, restaurant_city: cart.restaurant?.city } : data);
     } catch (err) {
       handleApiError(res, err);
     }

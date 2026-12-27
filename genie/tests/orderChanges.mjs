@@ -28,7 +28,7 @@ test('a confirmed change persists one order in isolated PostgreSQL', async t => 
     method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json',
       Authorization: 'Bearer ' + owner.token, 'X-Guest-Token': guest.token },
   });
-  const readCart = async token => (await fetch(backend + '/api/cart', {
+  const readCart = async token => (await fetch(backend + '/api/cart?include_city=true', {
     headers: { Authorization: 'Bearer ' + token },
   })).json();
   const available = open => db.query(
@@ -43,6 +43,32 @@ test('a confirmed change persists one order in isolated PostgreSQL', async t => 
   assert.equal((await (await claim()).json()).restored, false);
   assert.deepEqual((await readCart(guest.token)).items, []);
   assert.equal((await readCart(owner.token)).items[0].quantity, 3);
+
+  // A cross-city restore must change the address and replace the cart together.
+  const chennai = await post(backend + '/api/auth/guest', { ...profile, city: 'Chennai' });
+  await post(backend + '/api/cart/items', { dish_id: 'D0126', quantity: 1 }, chennai.token);
+  const move = async body => (await fetch(backend + '/api/cart/claim', {
+    method: 'POST', headers: { 'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + owner.token, 'X-Guest-Token': chennai.token },
+    body: JSON.stringify(body),
+  })).json();
+  const accountProfile = async () => (await fetch(backend + '/api/profile', {
+    headers: { Authorization: 'Bearer ' + owner.token },
+  })).json();
+  const originalProfile = await accountProfile();
+  const delivery = { city: 'Chennai', address: '42 Beach Road, Chennai' };
+  assert.equal((await move({ replace: true })).code, 'CITY_MISMATCH');
+  assert.equal((await move({ replace: true, delivery: { ...delivery, city: 'Delhi' } })).code, 'CITY_MISMATCH');
+  assert.equal((await move({ delivery })).code, 'DIFFERENT_RESTAURANT');
+  assert.deepEqual(await accountProfile(), originalProfile);
+  assert.equal((await readCart(owner.token)).items[0].quantity, 3);
+  assert.equal((await readCart(chennai.token)).restaurant_city, 'Chennai');
+  const moves = await Promise.all([1,2].map(() => move({ delivery, replace: true })));
+  assert.deepEqual(moves.map(r => r.restored).sort(), [false, true]);
+  assert.equal((await move({ delivery: { ...delivery, city: 'Delhi' } })).restored, false);
+  assert.deepEqual(await accountProfile(), { ...originalProfile, ...delivery });
+  assert.deepEqual((await readCart(chennai.token)).items, []);
+  assert.equal((await readCart(owner.token)).items[0].dish_id, 'D0126');
   const { token } = await post(backend + '/api/eval/token',
     { diet: 'veg', city: 'Bengaluru', budget: 5000, allergens: [] });
   const { id } = await (await fetch(backend + '/api/profile', {

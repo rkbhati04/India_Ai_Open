@@ -59,20 +59,24 @@ function session(req: NextRequest, token = '', details: object = {}) {
 // A failed merge keeps both carts accessible. Bind the temporary cookie to the
 // new account session so a later login cannot inherit an unrelated guest cart.
 const pendingKey = (token: string) => 'twiggy_cart_' + marker(token);
-async function restore(req: NextRequest, account: string, guest: string, choice: 'merge' | 'replace' | 'keep') {
+const restoreInput = z.strictObject({
+  choice: z.enum(['merge', 'replace', 'keep']),
+  delivery: z.strictObject({ city: z.string().min(1), address: z.string().trim().min(1).max(200) }).optional(),
+});
+async function restore(req: NextRequest, account: string, guest: string, { choice, delivery }: z.infer<typeof restoreInput>) {
   const key = pendingKey(account);
   let restored = false;
   if (choice !== 'keep') {
     const response = await fetch(new URL('/api/cart/claim', mcpEndpoint()), {
       method: 'POST', cache: 'no-store', redirect: 'error', signal: req.signal,
       headers: { Authorization: 'Bearer ' + account, 'X-Guest-Token': guest, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ replace: choice === 'replace' }),
+      body: JSON.stringify({ replace: choice === 'replace', delivery }),
     });
     const result = await response.json();
     if (response.ok) restored = result.restored === true;
     else if (response.status !== 403 && response.status !== 401) {
       const res = session(req, account, { pendingCart: true, conflict: result.code === 'DIFFERENT_RESTAURANT',
-        reason: result.error || 'Could not restore this cart yet.' });
+        reason: result.code === 'CITY_MISMATCH' ? undefined : result.error || 'Could not restore this cart yet.' });
       res.cookies.set(key, guest, { httpOnly: true, sameSite: 'strict', path: '/',
         secure: req.nextUrl.protocol === 'https:' || req.headers.get('x-forwarded-proto') === 'https' });
       return res;
@@ -127,7 +131,7 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
   try {
     const pending = token && req.cookies.get(pendingKey(token))?.value;
     if (action === 'restore') {
-      const choice = z.enum(['merge', 'keep', 'replace']).safeParse(body.choice);
+      const choice = restoreInput.safeParse(body);
       if (!token || !pending || !choice.success) return json({ error: 'No pending cart choice.' }, 400);
       return await restore(req, token, pending, choice.data);
     }
@@ -175,12 +179,26 @@ export async function POST(req: NextRequest, context: { params: Promise<{ action
     if (auth) {
       const nextToken = z.string().min(1).parse(data.token);
       if (token && token !== nextToken) {
-        if (action !== 'guest') return await restore(req, nextToken, token, 'merge');
+        if (action !== 'guest') return await restore(req, nextToken, token, { choice: 'merge' });
         await revoke(token, req.signal);
       }
       return session(req, nextToken);
     }
-    const result = json((action === 'profile' || action === 'update') && pending ? { ...data, pendingCart: true } : data);
+    if ((action === 'profile' || action === 'update') && pending) {
+      data.pendingCart = true;
+      // Resolve the restaurant city again after reload. The guest's profile may have changed.
+      const saved = await fetch(new URL('/api/cart?include_city=true', mcpEndpoint()), {
+        cache: 'no-store', redirect: 'error', signal: req.signal, headers: { Authorization: 'Bearer ' + pending },
+      }).catch(() => null);
+      if (saved?.ok) {
+        const cart = await saved.json();
+        if (cart.guest && cart.restaurant_city && cart.restaurant_city !== data.city) {
+          data.guestCity = cart.restaurant_city;
+          data.guestRestaurant = cart.restaurant_id;
+        }
+      }
+    }
+    const result = json(data);
     if (action === 'profile' && token) result.headers.set('X-Twiggy-Session', marker(token));
     return result;
   } catch (err) {

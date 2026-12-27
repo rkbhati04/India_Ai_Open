@@ -51,6 +51,18 @@ export interface ProfilePatch {
   readonly defaultBudget?: number;
 }
 
+// Keep saved coordinates for unrelated edits, but never carry them to a new address.
+export function updatedDelivery(existing: UserProfile, patch: ProfilePatch) {
+  const city = patch.city !== undefined ? normalizeCity(patch.city) : existing.city;
+  const address = patch.address?.trim() ?? existing.address;
+  const moved = city !== existing.city || address !== existing.address;
+  return {
+    city, address,
+    lat: patch.lat ?? (moved ? undefined : existing.lat),
+    lng: patch.lng ?? (moved ? undefined : existing.lng),
+  };
+}
+
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex');
   const derived = scryptSync(password, salt, 64).toString('hex');
@@ -192,10 +204,7 @@ export class AuthService {
 
     const updated: StoredUser = {
       ...existing,
-      city: patch.city !== undefined ? normalizeCity(patch.city) : existing.city,
-      address: patch.address !== undefined ? patch.address.trim() : existing.address,
-      lat: patch.lat !== undefined ? patch.lat : existing.lat,
-      lng: patch.lng !== undefined ? patch.lng : existing.lng,
+      ...updatedDelivery(existing, patch),
       diet: patch.diet ?? existing.diet,
       allergens:
         patch.allergens !== undefined

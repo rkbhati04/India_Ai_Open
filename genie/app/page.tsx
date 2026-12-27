@@ -38,6 +38,8 @@ import { dishPhoto } from './dishPhoto';
 type Transfer = { restored?: boolean; pendingCart?: boolean; conflict?: boolean; reason?: string };
 type Profile = {
   pendingCart?: boolean;
+  guestCity?: string;
+  guestRestaurant?: string;
   email?: string;
   city: string;
   address: string;
@@ -55,7 +57,7 @@ type Dish = {
   spice_level: number;
 };
 type Item = { dish_id: string; name: string; quantity: number; price: number; line_total: number };
-type Cart = { restaurant_name?: string; items: Item[]; total: number; eta_mins: number | null };
+type Cart = { restaurant_id?: string | null; restaurant_name?: string; items: Item[]; total: number; eta_mins: number | null };
 type Order = Cart & {
   order_id: string;
   restaurant: string;
@@ -431,9 +433,11 @@ export default function Home() {
     setTurns([{ user: 'Review restored cart', assistant: data.reply, trace: data.trace }]);
     await refresh();
   }
-  function restore(choice: 'merge' | 'replace' | 'keep') {
-    void run(async () => afterAuth(await api<Transfer>('restore', { choice })));
+  function restore(choice: 'merge' | 'replace' | 'keep', delivery?: { city: string; address: string }) {
+    void run(async () => afterAuth(await api<Transfer>('restore', { choice, delivery })));
   }
+  const guestCity = profile.guestCity;
+  const replaceSavedCart = !!cart.items.length && cart.restaurant_id !== profile.guestRestaurant;
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const data = new FormData(e.currentTarget);
@@ -943,7 +947,29 @@ export default function Home() {
               <button className="link" onClick={() => open()}>Continue browsing</button>
             </div>
           )}
-          {panel === 'restore' && (
+          {panel === 'restore' && guestCity && (
+            <form className="settings" onSubmit={e => {
+              e.preventDefault();
+              const address = String(new FormData(e.currentTarget).get('address')).trim();
+              if (!address) return setError('Enter your delivery address in ' + guestCity + '.');
+              restore(replaceSavedCart ? 'replace' : 'merge', { city: guestCity, address });
+            }}>
+              <p>Your guest cart is in {guestCity}. Your account delivers to {profile.city}.</p>
+              {replaceSavedCart && <p>Switching will replace your cart from {cart.restaurant_name} ({money(cart.total)}).</p>}
+              {transfer?.reason && !transfer.conflict && <p>{transfer.reason}</p>}
+              <label>
+                Delivery address in {guestCity}
+                <input name="address" required maxLength={200} autoComplete="street-address" />
+              </label>
+              <button className="primary" disabled={busy}>
+                Save {guestCity} address and {replaceSavedCart ? 'replace account cart' : 'restore cart'}
+              </button>
+              <button type="button" className="link" disabled={busy} onClick={() => restore('keep')}>
+                Keep {profile.city} and discard guest cart
+              </button>
+            </form>
+          )}
+          {panel === 'restore' && !guestCity && (
             <>
               <p>{transfer?.conflict
                 ? 'Your account has a cart from another restaurant. Which cart would you like to keep?'
