@@ -4,10 +4,32 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { backend, origin } from './fixture.mjs';
+import { readFile } from 'node:fs/promises';
+import { dishPhoto } from '../app/dishPhoto.ts';
 
 // No external inference, including when Next loads a local .env file.
 process.env.GEMINI_API_KEY = '';
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT_PATH || 'playwright');
+
+test('each base recipe has a distinct local JPEG and variants reuse it', async () => {
+  const catalog = JSON.parse(await readFile(new URL('../../dataset/twiggy_genie_v1/dishes.json', import.meta.url)));
+  const recipes = new Set(catalog.map(d => d.name.replace(/ \((Small|Regular|Large|Special|Combo)\)$/, '')));
+  assert.equal(recipes.size, 46);
+  const photos = new Set();
+  for (const recipe of recipes) {
+    const src = dishPhoto(recipe);
+    for (const variant of ['Small', 'Regular', 'Large', 'Special', 'Combo']) {
+      assert.equal(dishPhoto(recipe + ' (' + variant + ')'), src);
+    }
+    const data = await readFile(new URL('../public' + src, import.meta.url));
+    assert.equal(data.readUInt16BE(0), 0xffd8, src);
+    photos.add(data.toString('base64'));
+  }
+  assert.equal(photos.size, recipes.size);
+  for (const { name } of catalog) {
+    assert.equal(dishPhoto(name), dishPhoto(name.replace(/ \((Small|Regular|Large|Special|Combo)\)$/, '')));
+  }
+});
 
 test('dictation supplies food hints and preserves spoken constraints across alternatives', async () => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -113,16 +135,26 @@ test('desktop and mobile checkout in an isolated session', async () => {
       await click('Dosa');
       await page.locator('.dish button').first().waitFor();
       await page.waitForLoadState('networkidle');
+      const loadedPhoto = async selector => {
+        const img = page.locator(selector).first();
+        await img.scrollIntoViewIfNeeded();
+        await img.evaluate(el => el.decode());
+        return img.getAttribute('src');
+      };
+      const selected = await loadedPhoto('.dish img');
+      assert.match(selected, /^\/food\/dishes\/(mysore-)?masala-dosa\.jpg$/);
       await shot('menu');
       await click('Add');
       await page.locator('.answer').last().waitFor();
       await page.waitForLoadState('networkidle');
       await page.reload({ waitUntil: 'networkidle' });
       if (mobile) await click('Open cart');
+      assert.equal(await loadedPhoto('.item img:visible'), selected);
       await click('Review order');
       await page.locator('.actions').waitFor();
       await shot('review');
       const guestReview = await page.locator('.review').innerText();
+      assert.equal(await loadedPhoto('.review img'), selected);
       await click('Yes, place order');
       const dialog = page.getByRole('dialog', { name: 'Your cart is saved' });
       await dialog.waitFor();
@@ -161,6 +193,7 @@ test('desktop and mobile checkout in an isolated session', async () => {
       assert.equal(await trackDialog.locator('.order').count(), 0);
       assert.equal(await trackCard.locator('.trackDish img').count(), 1);
       assert.match(await trackCard.locator('.trackDish img').first().getAttribute('src'), /^\/food\/.+\.jpg$/);
+      assert.equal(await loadedPhoto('.trackDish img'), selected);
       assert.ok((await trackCard.locator('.trackMeta .restaurantName').innerText()).trim().length > 0);
       const trackText = await trackCard.innerText();
       assert.match(trackText, /ORD_[A-F0-9-]{36}/);
@@ -171,6 +204,7 @@ test('desktop and mobile checkout in an isolated session', async () => {
       if (mobile) await click('Open chats');
       await click(mobile ? 'My orders' : 'Orders');
       await page.locator('.order').first().waitFor();
+      assert.equal(await loadedPhoto('.order img'), selected);
       assert.equal(await page.locator('.order').count(), 1);
       await page.close();
     }

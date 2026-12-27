@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import {
   ArrowRight,
   ArrowUp,
@@ -33,6 +33,7 @@ import {
 import { budgetSuggestion, Dictate, ReadReply, useSpeechPack } from './Voice';
 import { LiveOrder } from './LiveOrder';
 import { Bowl, Bag } from './art';
+import { dishPhoto } from './dishPhoto';
 
 type Transfer = { restored?: boolean; pendingCart?: boolean; conflict?: boolean; reason?: string };
 type Profile = {
@@ -113,35 +114,19 @@ const suggestions = [
   { icon: Flame, text: 'Something spicy', prompt: 'Suggest three spicy dishes' },
   { icon: Timer, text: 'Under 30 min', prompt: 'Show me dishes delivered within 30 minutes' },
 ];
-const photo = (name: string) =>
-  /dosa/i.test(name)
-    ? 'dosa'
-    : /biryani/i.test(name)
-      ? /chicken|mutton/i.test(name)
-        ? 'thali'
-        : 'rice'
-      : /paneer tikka/i.test(name)
-        ? 'paneer'
-        : /paneer|masala|curry/i.test(name)
-          ? 'curry'
-          : /pulao|rice/i.test(name)
-            ? 'biryani'
-            : '';
 const inr = new Intl.NumberFormat('en-IN', {
   style: 'currency', currency: 'INR', maximumFractionDigits: 0,
 });
 const money = (n: number) => inr.format(n);
-const dishArtSlug = (name: string) =>
-  name.normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-const dishPhoto = (name: string) => `/food/svg/${dishArtSlug(name)}.svg`;
-const fallbackDishPhoto = (event: SyntheticEvent<HTMLImageElement>) => {
-  event.currentTarget.onerror = null;
-  event.currentTarget.src = '/food/thali.jpg';
-};
+
+function DishImage({ name }: { name: string }) {
+  const src = dishPhoto(name);
+  const [failed, setFailed] = useState('');
+  // The adjacent dish label remains available even if the image fails.
+  return failed === src ? null : (
+    <img alt="" src={src} loading="lazy" decoding="async" onError={() => setFailed(src)} />
+  );
+}
 
 class ApiError extends Error {
   constructor(
@@ -563,7 +548,7 @@ export default function Home() {
           {cart.restaurant_name && <strong>{cart.restaurant_name}</strong>}
           {cart.items.map((i) => (
             <div className="item" key={i.dish_id}>
-              <strong>{i.name}</strong>
+              <strong className="dishLabel"><DishImage name={i.name} />{i.name}</strong>
               <div className="row">
                 <span>{money(i.line_total)}</span>
                 <div className="stepper">
@@ -769,7 +754,7 @@ export default function Home() {
                         <div className="results">
                           {turn.dishes.map((d, j) => (
                             <div className="dish" key={d.dish_id}>
-                              <img alt={d.name} src={dishPhoto(d.name)} onError={fallbackDishPhoto} />
+                              <DishImage name={d.name} />
                               <div>
                                 <strong>
                                   {j + 1}. {d.name}
@@ -810,7 +795,8 @@ export default function Home() {
                         {cart.restaurant_name && <strong>{cart.restaurant_name}</strong>}
                         {checkoutPreview.items.map((item) => (
                           <div className="row" key={item.dish_id}>
-                            <span>
+                            <span className="dishLabel">
+                              <DishImage name={item.name} />
                               {item.quantity} &times; {item.name}
                             </span>
                             <b>{money(item.line_total)}</b>
@@ -1020,7 +1006,7 @@ export default function Home() {
               <div className="trackOrder">
                 {tracked.items.map((item) => (
                   <div className="trackDish" key={item.dish_id}>
-                    <img alt={item.name} src={dishPhoto(item.name)} onError={fallbackDishPhoto} />
+                    <DishImage name={item.name} />
                     <div className="trackDishInfo">
                       <div className="row">
                         <strong>{item.name}</strong>
@@ -1095,7 +1081,11 @@ export default function Home() {
                     <strong>{o.restaurant}</strong>
                     <b>{money(o.total)}</b>
                   </div>
-                  <p>{o.items.map((i) => i.quantity + ' \u00d7 ' + i.name).join(', ')}</p>
+                  {o.items.map((i) => (
+                    <p className="dishLabel" key={i.dish_id}>
+                      <DishImage name={i.name} />{i.quantity} &times; {i.name}
+                    </p>
+                  ))}
                   <small>{o.order_id}</small>
                   <div className="row">
                     <b>{o.status.replaceAll('_', ' ')}</b>

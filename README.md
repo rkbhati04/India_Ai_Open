@@ -101,6 +101,8 @@ Gemini helped with planning and powers chat. Claude assisted with checkout and s
 
 ## Food photography
 
+The [46 dish images](genie/public/food/dishes) are AI-generated serving examples. Sizes and combos share the base recipe's image. Ingredients and allergen checks come from the catalog.
+
 The following representative photographs are from Unsplash and are covered by the [Unsplash License](https://unsplash.com/license).
 
 - [dosa.jpg](https://unsplash.com/photos/a-delicious-dosa-is-served-with-sides-3qHDm3IQCUs)

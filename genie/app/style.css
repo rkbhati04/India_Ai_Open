@@ -567,6 +567,20 @@ footer small {
 .cartBody {
   padding: 5px 19px 20px;
 }
+.dishLabel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dishLabel img {
+  width: 56px;
+  height: 44px;
+  flex: none;
+  border-radius: 9px;
+  object-fit: cover;
+}
 .item,
 .order {
   padding: 15px 0;
@@ -650,7 +664,7 @@ summary {
 }
 .dish img {
   width: 100%;
-  height: 145px;
+  aspect-ratio: 16 / 9;
   object-fit: cover;
 }
 .dish > div {
@@ -832,7 +846,7 @@ input[type='checkbox'] {
 .trackDish img {
   display: block;
   width: 100%;
-  height: 176px;
+  aspect-ratio: 16 / 9;
   object-fit: cover;
 }
 .trackDishInfo {
@@ -1012,8 +1026,9 @@ input[type='checkbox'] {
   font-size: 11.5px;
 }
 @media (max-width: 480px) {
-  .trackDish img {
-    height: 158px;
+  .dishLabel img {
+    width: 44px;
+    height: 38px;
   }
   .trackMeta {
     padding: 14px;
@@ -1219,9 +1234,6 @@ input[type='checkbox'] {
   }
   .results {
     gap: 8px;
-  }
-  .dish img {
-    height: 108px;
   }
   .dish > div {
     padding: 10px;
